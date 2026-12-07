@@ -919,7 +919,8 @@ export class World {
     // Dragonflies (CR-03): dart over the pond, hover.
     const water = this.waterPoints();
     for (const d of this.dragonflies) {
-      if (d.hoverT > 0) { d.hoverT--; d.z = 14 + Math.sin(t * 0.3) * 1; continue; }
+      // Hovering: a slow, gentle bob (about one every 1.4 s).
+      if (d.hoverT > 0) { d.hoverT--; d.z = 14 + Math.sin(t * T.dragonflyBob) * 1; continue; }
       const dx = d.tx - d.x, dy = d.ty - d.y, len = Math.hypot(dx, dy);
       if (len < 2) { d.hoverT = this.rnd.int(T.dragonflyHover[0], T.dragonflyHover[1]); const [x, y] = this.rnd.pick(water); d.tx = x + this.rnd.int(-6, 6); d.ty = y; continue; }
       d.x += (dx / len) * T.dragonflySpeed; d.y += (dy / len) * T.dragonflySpeed; d.flip = dx < 0;

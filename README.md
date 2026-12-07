@@ -18,8 +18,8 @@ npm run dev        # http://localhost:5173
 ```
 
 Pair controllers in your operating system's Bluetooth settings, open the game and press any button: a frog jumps out
-of the pond. Up to four frogs. In development builds the keyboard can play as a frog too (WASD/arrows, Space leap,
-J tongue, K croak, L hide, C change colour, M "that's me"); in the released game the keyboard and mouse only work menus.
+of the pond. Up to four frogs. On a desktop two of them can share the keyboard: WASD with R (tongue), T (leap) and
+Y (croak), and the arrows with `,` (tongue), `.` (leap) and `/` (croak). Esc pauses; the mouse works menus.
 
 ## Scripts
 

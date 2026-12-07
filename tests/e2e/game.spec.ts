@@ -89,15 +89,21 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play');
   });
 
-  test('the keyboard and mouse work menus but never control a frog (D33, IN-05)', async ({ page }) => {
+  test('two frogs play on one keyboard; Esc pauses, Enter resumes (D33, IN-05)', async ({ page }) => {
     await boot(page);
-    await page.keyboard.press('Space');
-    await page.keyboard.press('KeyW');
-    await page.waitForTimeout(300);
-    expect(await z(page, (zz) => zz.app.world.frogs.length)).toBe(0);
-    await connect(page, 0);
-    await tap(page, 0, B.south);
-    await page.waitForTimeout(400);
+    // WASD + T (leap) joins one frog, arrows + . (leap) another.
+    await page.keyboard.press('KeyT');
+    await page.keyboard.press('Period');
+    await page.waitForFunction(() => (window as any).__zaba.app.world.frogs.length === 2);
+    expect(await z(page, (zz) => [...zz.app.bindings.keys()].sort())).toEqual(['keyboard:arrows', 'keyboard:wasd']);
+    await page.waitForTimeout(800);
+    const frogOf = (key: string) => page.evaluate((k) => { const a = (window as any).__zaba.app; const id = a.bindings.get(k); return a.world.frogs.find((f: any) => f.id === id).x as number; }, key);
+    const x0 = await frogOf('keyboard:wasd'), a0 = await frogOf('keyboard:arrows');
+    await page.keyboard.down('KeyA');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyA');
+    expect(await frogOf('keyboard:wasd')).toBeLessThan(x0);
+    expect(await frogOf('keyboard:arrows')).toBe(a0);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => (window as any).__zaba.app.screen === 'pause');
     await page.keyboard.press('Enter');

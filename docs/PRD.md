@@ -1,11 +1,13 @@
 # Żaba: Product Requirements Document
 
-**Version:** 0.4, draft for review · **Date:** 2026-12-07
+**Version:** 0.5, draft for review · **Date:** 2026-12-07
 **Status:** Draft. No implementation until this PRD is approved.
 
 > *Żaba* is Polish for "frog". The name is written **Żaba** on screen and in the app, and plain **zaba** in web addresses, file names and code (D11).
 
 **Contents:** 1 Summary · 2 Vision and decisions · 3 Goals · 4 Audience · 5 Gameplay · 6 World · 7 Art · 8 Controls · 9 Audio · 10 UI · 11 Platform and PWA · 12 Performance · 13 Accessibility · 14 Privacy and legal · 15 Localization · 16 Technical direction · 17 Milestones · 18 Test plan · 19 Risks · 20 Assumptions · 21 Open questions · Appendix A Research notes · B Asset specification · C Sound and music · D Glossary · E Palette
+
+**Changes in v0.5 (2026-12-07):** changed: two frogs can play on one keyboard on desktops, in the released game too (D33, IN-05, §8.3). Hovering dragonflies bob more slowly (CR-03).
 
 **Changes in v0.4 (2026-12-07):** every assumption decided (D26–D36). Changed: only controllers play, and the keyboard and mouse work menus only (D33). Added: tablets after v1.0 (D31), and map editor notes for v1.1 (§6.5).
 
@@ -95,7 +97,7 @@ Use these to settle design arguments. When a feature conflicts with a pillar, th
 | D30 | Bot frogs | None in v1.0; wild frogs later (was A5) | 2026-12-07 |
 | D31 | Devices | Desktop and laptop browsers in v1.0. Tablets with Bluetooth controllers after v1.0. (was A6) | 2026-12-07 |
 | D32 | Analytics | None at all (was A8) | 2026-12-07 |
-| D33 | Keyboard and mouse | Only controllers play. Keyboard and mouse work menus only, and every menu is fully usable with a controller. A keyboard frog exists only in development builds. (was A9, changed) | 2026-12-07 |
+| D33 | Keyboard and mouse | Controllers play, and on desktops up to two frogs can also play on one keyboard: WASD with R, T, Y, and the arrows with `,` `.` `/` (§8.3). They count towards the 4 frogs. The mouse works menus only, and every menu is fully usable with a controller. (was A9; changed twice: first controllers only, now keyboard frogs in the released game too) | 2026-12-07 |
 | D34 | Entrance | New frogs plop out of the pond and leave by hopping back in (was A10) | 2026-12-07 |
 | D35 | Map format | Text layout in v1.0; a map editor is a v1.1 candidate (§6.5) (was A12) | 2026-12-07 |
 | D36 | Sound generation | In the browser while loading; build-time files only as a fallback, decided in M1 (was A13) | 2026-12-07 |
@@ -186,7 +188,7 @@ Join → explore (hop, leap, swim) → interact (catch bugs, croak, poke critter
 
 ### 5.3 Players and frogs
 
-- **MP-01** (Must) Up to 4 frogs at once, one per controller (D19). Only game controllers control frogs in the released game (D33). Chrome and Edge report at most 4 gamepads, so 4 is the limit in every browser.
+- **MP-01** (Must) Up to 4 frogs at once, one per controller (D19). Controllers and the two keyboard schemes (IN-05) each control one frog (D33). Chrome and Edge report at most 4 gamepads, so 4 is the limit in every browser.
 - **MP-02** (Must) **Drop-in.** Pressing any button except Home/PS on a controller that has no frog makes a new frog plop out of the pond within 1 s, with a splash and a join chime. Moving a stick never joins, because drifting sticks would add phantom frogs.
 - **MP-03** (Must) Every frog has its own color, nature hat and croak note, so frogs can be told apart without relying on color (AR-05). New frogs take the first free slot in a fixed order:
 
@@ -335,7 +337,7 @@ Row 0 is the half-hidden canopy.
 
 - **CR-01** (Must) **Bugs to catch:** flies and gnats, slow and plentiful around the pond and the flowers. The meadow always has 6–12 bugs.
 - **CR-02** (Must) **Butterflies** (can't be caught) flutter between flowers and land on a frog that sits still or crouches.
-- **CR-03** (Should) **Dragonflies** zip over the pond (can't be caught).
+- **CR-03** (Should) **Dragonflies** zip over the pond (can't be caught). When they stop to hover they bob gently, about once every 1.5 seconds.
 - **CR-04** (Should) **Snail:** crawls slowly and leaves a sparkly trail. It hides in its shell when touched.
 - **CR-05** (Should) **Hedgehog:** sometimes waddles across the field and sniffs at frogs. It curls into a ball when bumped.
 - **CR-06** (Should) **Fish:** now and then jump out of the pond with a splash.
@@ -478,7 +480,7 @@ These rules apply to every asset, generated or artist-made.
   If a browser reports either one without the standard mapping, Żaba includes a built-in button profile for it, matched by vendor and product ID.
 - **IN-03** (Should) Xbox Wireless, DualShock 4, Switch Pro and other 8BitDo controllers work (verified where the hardware is available).
 - **IN-04** (Should) **Controller setup** for unknown controllers, in the Parent corner: "press the button for leap / tongue / croak / hide / pause, move the stick". Saved per controller model.
-- **IN-05** (Must) **Keyboard and mouse are for menus only** (D33). In the released game they never control a frog. Keyboard: arrows or Tab to move, Enter to confirm, Esc to go back or open the pause menu. Development builds can switch on a keyboard frog (keys in §8.3) for testing without controllers.
+- **IN-05** (Must) **Two frogs on one keyboard** (D33). On desktops the keyboard has two control schemes, each acting like a controller: WASD with R (tongue), T (leap) and Y (croak), and the arrows with `,` (tongue), `.` (leap) and `/` (croak). Pressing any key of a scheme makes its frog join, like a controller button. Keys are physical positions, so they are in the same place on every keyboard layout. Hide and the other extra buttons are controller only. In menus: arrows, WASD or Tab to move, Enter to confirm, Esc to go back or open the pause menu. The mouse only works menus. Cheap keyboards may miss some presses when several keys are held at once; that's the hardware.
 - **IN-06** (Must) Every menu works fully with a controller (stick or D-pad to move, South to confirm, East to go back), and also with the mouse and keyboard (D33).
 - **IN-07** (Must) Pairing happens in the operating system. The game only explains how (Parent corner).
 
@@ -495,18 +497,18 @@ These rules apply to every asset, generated or artist-made.
 
 Buttons are mapped by position (the standard mapping is positional), so the layout is the same on every controller. Nintendo-style controllers print different letters, so prompts follow the detected controller.
 
-| Action | Position | DualSense | Xbox-style / 8BitDo | Keyboard (development builds only) |
-|---|---|---|---|---|
-| Move / swim | Either stick, D-pad | Sticks, D-pad | Sticks, D-pad | WASD / arrows |
-| Leap (menus: confirm) | South | ✕ | A | Space / Enter |
-| Tongue | West, all shoulder buttons and triggers | □, L1, R1, L2, R2 | X, LB, RB, LT, RT | J |
-| Croak | North | △ | Y | K |
-| Hide: dive or crouch (menus: back) | East | ○ | B | L |
-| "That's me" ring | Stick press | L3, R3 | LS, RS | — |
-| Pause | Start | Options | Menu (☰) | Esc |
-| Change color | Select | Create | View | C |
+| Action | Position | DualSense | Xbox-style / 8BitDo | Keyboard player 1 | Keyboard player 2 |
+|---|---|---|---|---|---|
+| Move / swim | Either stick, D-pad | Sticks, D-pad | Sticks, D-pad | WASD | Arrows |
+| Leap (menus: confirm) | South | ✕ | A | T | `.` |
+| Tongue | West, all shoulder buttons and triggers | □, L1, R1, L2, R2 | X, LB, RB, LT, RT | R | `,` |
+| Croak | North | △ | Y | Y | `/` |
+| Hide: dive or crouch (menus: back) | East | ○ | B | — | — |
+| "That's me" ring | Stick press | L3, R3 | LS, RS | — | — |
+| Pause | Start | Options | Menu (☰) | Esc | Esc |
+| Change color | Select | Create | View | — | — |
 
-In the released game, the keyboard and mouse only work menus (D33): arrows or Tab to move, Enter to confirm, Esc to go back or open the pause menu, and the mouse clicks.
+Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Esc to go back or open the pause menu. The mouse clicks.
 
 ### 8.4 Rumble and lights
 
@@ -769,7 +771,7 @@ Every assumption from v0.1–v0.3 has been decided:
 | A6 Desktop only | D31 (confirmed; tablets after v1.0) |
 | A7 Resolution | D10 (384×216) |
 | A8 No analytics | D32 (confirmed) |
-| A9 Keyboard as a player | D33 (**changed:** only controllers play) |
+| A9 Keyboard as a player | D33 (**changed:** two keyboard frogs on desktops, IN-05) |
 | A10 Pond entrance | D34 (confirmed) |
 | A11 Reference Mac | D25 |
 | A12 Map as text | D35 (confirmed; map editor is a v1.1 candidate) |
