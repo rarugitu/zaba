@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Żaba</title>
+  <meta name="description" content="Żaba — a cozy frog meadow for young kids and their families. Press a button, you're a frog.">
+  <meta name="theme-color" content="#1d4a35">
+  <!-- PR-07: everything comes from our own site (GitHub Pages can't send headers, so the policy is a meta tag). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1d4a35 url(/assets/gen/letterbox.png) repeat; image-rendering: pixelated; }
+    body { display: flex; align-items: center; justify-content: center; }
+    body.no-cursor, body.no-cursor * { cursor: none; }
+    #game { display: contents; }
+    canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    noscript { color: #fbf7ef; font: 16px system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <noscript>Żaba needs JavaScript.</noscript>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

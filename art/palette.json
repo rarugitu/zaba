@@ -1,0 +1,21 @@
+{
+  "colors": {
+    "ink": "#1f2433", "ink-2": "#3b4257", "white": "#fbf7ef", "cream": "#efe2c2",
+    "grass-0": "#1d4a35", "grass-1": "#2d6b3b", "grass-2": "#47913f", "grass-3": "#74b84a", "grass-4": "#b3dd6b",
+    "wood-0": "#3d2a2a", "wood-1": "#6b4433", "wood-2": "#9c6b45", "wood-3": "#d1a46c",
+    "stone-0": "#4b5263", "stone-1": "#7f8899", "stone-2": "#b9c0cc",
+    "water-0": "#1b4d5c", "water-1": "#23808a", "water-2": "#4fb5b0", "water-3": "#b4ece1",
+    "red": "#d9454f", "orange": "#f08a3c", "yellow": "#f7cf46", "pink": "#f29bb7", "purple": "#9a6fd1", "lilac": "#d3b8f5",
+    "p1-dark": "#1f7a4d", "p1-mid": "#34b36a", "p1-light": "#8ee38e",
+    "p2-dark": "#23518f", "p2-mid": "#3f7fe0", "p2-light": "#9cc8f7",
+    "p3-dark": "#a6481f", "p3-light": "#ffc68a",
+    "p4-dark": "#5b3a99"
+  },
+  "shadow": { "color": "#1f2433", "alpha": 0.35 },
+  "playerSwap": {
+    "p1": { "frog-dark": "p1-dark", "frog-mid": "p1-mid", "frog-light": "p1-light" },
+    "p2": { "frog-dark": "p2-dark", "frog-mid": "p2-mid", "frog-light": "p2-light" },
+    "p3": { "frog-dark": "p3-dark", "frog-mid": "orange", "frog-light": "p3-light" },
+    "p4": { "frog-dark": "p4-dark", "frog-mid": "purple", "frog-light": "lilac" }
+  }
+}
