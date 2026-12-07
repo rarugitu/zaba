@@ -14,12 +14,12 @@ describe('controller identification (TC-04, Appendix A row 12)', () => {
     expect(familyOf('045e-0b13-Xbox Wireless Controller')).toBe('xbox');
     expect(familyOf('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)')).toBe('nintendo');
     expect(familyOf('DualSense Wireless Controller')).toBe('ps');
-    expect(familyOf('8BitDo Ultimate MG')).toBe('xbox');
     expect(familyOf('Some HID Gamepad')).toBe('generic');
   });
   it('uses the standard layout when the browser reports it, built-in profiles otherwise (IN-02)', () => {
     expect(profileFor({ id: 'x (Vendor: 054c Product: 0ce6)', mapping: 'standard' }, {})).toBe(STANDARD_PROFILE);
-    expect(profileFor({ id: '8BitDo Ultimate MG (Vendor: 2dc8 Product: 6012)', mapping: '' }, {}).hatAxis).toBe(9);
+    expect(profileFor({ id: 'DualSense (Vendor: 054c Product: 0ce6)', mapping: '' }, {}).hatAxis).toBe(9);
+    expect(profileFor({ id: 'Some HID pad (Vendor: 1234 Product: 5678)', mapping: '' }, {})).toBe(STANDARD_PROFILE);
     const saved = { [modelKey('Pad (Vendor: 1234 Product: 5678)')]: { buttons: { south: 7 }, axes: { lx: 0, ly: 1, rx: 2, ry: 3 } } };
     expect(profileFor({ id: 'Pad (Vendor: 1234 Product: 5678)', mapping: 'standard' }, saved).buttons.south).toBe(7);
   });
@@ -129,7 +129,7 @@ describe('virtual controllers (IN-13)', () => {
   });
 });
 
-describe('stick calibration (bug fix: 8BitDo kept hopping after release)', () => {
+describe('stick calibration (sticks that rest off-centre, trigger axes on non-standard pads)', () => {
   it('axes resting near ±1 (triggers/hats) are never read as a stick', () => {
     const hid = (axes: number[]) => ({ ...fakePad(0, [], axes), mapping: '' }) as unknown as Gamepad;
     let pads: (Gamepad | null)[] = [hid([0, 0, 0, -1])]; // non-standard pad: "right stick Y" is really a trigger at rest
@@ -157,3 +157,4 @@ describe('stick calibration (bug fix: 8BitDo kept hopping after release)', () =>
     expect(im.takePlayerInput(key).mx).toBeLessThan(-0.5);
   });
 });
+

@@ -82,7 +82,7 @@ test('a non-standard controller with a trigger axis resting at -1 does not move 
   await boot(page);
   await page.evaluate(() => {
     const p = (window as any).__pads;
-    p.connect(0, '8BitDo Ultimate MG (Vendor: 2dc8 Product: 6012)');
+    p.connect(0, 'Generic HID Gamepad (Vendor: 1234 Product: 5678)');
     const pads = (navigator as any).getGamepads();
     pads[0].mapping = '';
     pads[0].axes = [0, 0, 0, 0, -1, -1, 0, 0, 0, 1.2857];

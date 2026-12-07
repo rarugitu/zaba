@@ -30,7 +30,7 @@ export const STANDARD_PROFILE: Profile = {
 
 /** Vendor/product IDs parsed from gamepad.id; the format differs per browser (Appendix A row 12). */
 export function parseIds(id: string): { vendor: string | null; product: string | null } {
-  // Chrome: "Name (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)" / "Name (Vendor: 2dc8 Product: 6012)"
+  // Chrome: "Name (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)" / "Name (Vendor: 1234 Product: 5678)"
   let m = /Vendor:\s*([0-9a-f]{4})\s*Product:\s*([0-9a-f]{4})/i.exec(id);
   if (m) return { vendor: m[1].toLowerCase(), product: m[2].toLowerCase() };
   // Firefox: "054c-0ce6-Name"
@@ -49,8 +49,6 @@ export function familyOf(id: string): Family {
   if (/dualsense|dualshock|playstation|wireless controller|ps[345]/.test(n)) return 'ps';
   if (/xbox|xinput|microsoft/.test(n)) return 'xbox';
   if (/pro controller|joy-con|nintendo|switch/.test(n)) return 'nintendo';
-  // 8BitDo Ultimate Mobile (original edition) uses Xbox-style labels (A south, B east, X west, Y north).
-  if (vendor === '2dc8' || /8bitdo|ultimate mg/.test(n)) return 'xbox';
   return 'generic';
 }
 
@@ -63,17 +61,10 @@ export function modelKey(id: string): string {
 
 /**
  * Built-in profiles for controllers that some browsers report without the standard mapping (IN-02).
- * Keyed by vendor:product. The 8BitDo profile follows the common Android/HID button order; if it turns
- * out wrong on a given browser, the controller setup in the Parent corner fixes it (IN-04) and M0 records
- * the real mapping.
+ * Keyed by vendor:product. Any other controller without the standard mapping uses the standard positions;
+ * the controller setup in the Parent corner (IN-04) fixes its buttons if needed.
  */
 export const BUILT_IN_PROFILES: Record<string, Profile> = {
-  // 8BitDo Ultimate Mobile (original, "8BitDo Ultimate MG") — generic HID order.
-  '2dc8:6012': {
-    buttons: { south: 0, east: 1, west: 3, north: 4, l1: 6, r1: 7, l2: 8, r2: 9, select: 10, start: 11, home: 12, l3: 13, r3: 14 },
-    axes: { lx: 0, ly: 1, rx: 2, ry: 5 },
-    hatAxis: 9,
-  },
   // DualSense over Bluetooth on browsers without a standard mapping (e.g. older Firefox, bug 1849039).
   '054c:0ce6': {
     buttons: { west: 0, south: 1, east: 2, north: 3, l1: 4, r1: 5, l2: 6, r2: 7, select: 8, start: 9, l3: 10, r3: 11, home: 12, touchpad: 13 },
@@ -88,8 +79,6 @@ export function profileFor(pad: { id: string; mapping: string }, saved: Record<s
   if (saved[key]) return saved[key];
   if (pad.mapping === 'standard') return STANDARD_PROFILE;
   if (BUILT_IN_PROFILES[key]) return BUILT_IN_PROFILES[key];
-  // Vendor-only match for other 8BitDo models in HID mode.
-  if (key.startsWith('2dc8:')) return BUILT_IN_PROFILES['2dc8:6012'];
   return STANDARD_PROFILE;
 }
 
