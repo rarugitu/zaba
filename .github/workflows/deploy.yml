@@ -1,5 +1,6 @@
-# Build, test and deploy Żaba to GitHub Pages (TC-07). Custom domain zaba.pieszy.dev is set in the
-# repository's Pages settings; DNS: CNAME zaba → rarugitu.github.io; enforce HTTPS.
+# Publish Żaba to GitHub Pages at https://zaba.pieszy.dev (TC-07) whenever main changes.
+# Changes reach main only through pull requests that passed the "ci" check (see ci.yml and the ruleset).
+# Pages settings: Source = GitHub Actions, custom domain zaba.pieszy.dev (DNS: CNAME zaba → rarugitu.github.io).
 name: Deploy
 
 on:
@@ -26,13 +27,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Generated art is not committed (see .gitignore): generate it first; tests check it's deterministic.
-      - run: npm run assets
-      - run: npm run typecheck
-      - run: npm test
+      # npm run build generates all assets first, then builds the site with the offline service worker.
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
