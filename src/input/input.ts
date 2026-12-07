@@ -9,7 +9,7 @@ import { NO_INPUT, type PlayerInput } from '../sim/types.ts';
 import { decodeHat, familyOf, modelKey, profileFor, type Btn, type Family, type Profile } from './profiles.ts';
 
 export interface Controller {
-  /** Stable key for this physical connection: gamepad index + id, or "keyboard". */
+  /** Stable key for this physical connection: gamepad index + id, or a keyboard scheme ("keyboard:wasd", "keyboard:arrows"). */
   key: string;
   index: number;
   id: string;
@@ -53,9 +53,31 @@ export const VIRTUAL_PAD = /steam virtual|vjoy|vigem|virtual gamepad|virtual con
 
 const EMPTY_MENU: MenuInput = { up: false, down: false, left: false, right: false, confirm: false, back: false, start: false, from: null };
 
+/**
+ * Two frogs can share one keyboard (D33, IN-05, §8.3), each scheme acting like a controller.
+ * Keys are physical positions (KeyboardEvent.code), so they sit in the same place on every layout.
+ */
+export const KEYBOARD_SCHEMES: { key: string; id: string; move: { up: string; down: string; left: string; right: string }; buttons: [string, Btn][] }[] = [
+  {
+    key: 'keyboard:wasd', id: 'Keyboard (WASD)',
+    move: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' },
+    buttons: [['KeyR', 'west'], ['KeyT', 'south'], ['KeyY', 'north']],
+  },
+  {
+    key: 'keyboard:arrows', id: 'Keyboard (arrows)',
+    move: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+    buttons: [['Comma', 'west'], ['Period', 'south'], ['Slash', 'north']],
+  },
+];
+
+/** Keys the game uses, so the browser doesn't also scroll the page or open Firefox's quick find. */
+const GAME_KEYS = new Set(['Space', 'Tab', ...KEYBOARD_SCHEMES.flatMap((s) => [...Object.values(s.move), ...s.buttons.map(([k]) => k)])]);
+
+export const isKeyboard = (key: string) => key.startsWith('keyboard:');
+
 export interface InputOptions {
-  /** Development builds only: the keyboard can play as a frog (D33, IN-05). */
-  keyboardFrog: boolean;
+  /** The keyboard can play as up to two frogs (D33, IN-05). Default on; off in tests that only use pads. */
+  keyboardFrogs?: boolean;
   savedProfiles: () => Record<string, Profile>;
   getGamepads?: () => (Gamepad | null)[];
 }
@@ -80,17 +102,20 @@ export class InputManager {
     this.opts = opts;
     if (typeof window === 'undefined') return;
     window.addEventListener('keydown', (e) => {
+      if (GAME_KEYS.has(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
       if (e.repeat) return;
-      this.keysHeld.add(e.code);
-      this.pendingKeys.add(e.code);
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
+      this.keyDown(e.code);
       this.onGesture?.();
     });
-    window.addEventListener('keyup', (e) => this.keysHeld.delete(e.code));
+    window.addEventListener('keyup', (e) => this.keyUp(e.code));
     window.addEventListener('blur', () => this.keysHeld.clear());
     // Safari only counts a controller as a gesture at the moment it connects (AU-06).
     window.addEventListener('gamepadconnected', () => this.onGesture?.());
   }
+
+  /** A key went down / up (KeyboardEvent.code). Called by the window listeners, and by tests. */
+  keyDown(code: string) { this.keysHeld.add(code); this.pendingKeys.add(code); }
+  keyUp(code: string) { this.keysHeld.delete(code); }
 
   private pads(): (Gamepad | null)[] {
     if (this.opts.getGamepads) return this.opts.getGamepads();
@@ -165,13 +190,13 @@ export class InputManager {
       this.updateNav(c);
     }
     for (const c of this.controllers.values()) {
-      if (c.key === 'keyboard' || seen.has(c.key) || !c.connected) continue;
+      if (isKeyboard(c.key) || seen.has(c.key) || !c.connected) continue;
       c.connected = false;
       c.held.clear();
       this.onDisconnect?.(c);
       this.controllers.delete(c.key);
     }
-    if (this.opts.keyboardFrog) this.pollKeyboardFrog(nowMs);
+    if (this.opts.keyboardFrogs !== false) for (const s of KEYBOARD_SCHEMES) this.pollKeyboard(s, nowMs);
     if (gesture) this.onGesture?.();
   }
 
@@ -199,29 +224,28 @@ export class InputManager {
     this.lastRaw.set(key, { buttons: pad.buttons.map((b) => b.pressed), axes: [...pad.axes] });
   }
 
-  private pollKeyboardFrog(nowMs: number) {
+  /** One keyboard scheme as a controller: its movement keys are a D-pad, its three keys face buttons (§8.3). */
+  private pollKeyboard(s: (typeof KEYBOARD_SCHEMES)[number], nowMs: number) {
     const k = this.keysHeld;
-    let c = this.controllers.get('keyboard');
+    let c = this.controllers.get(s.key);
     if (!c) {
-      c = { key: 'keyboard', index: -1, id: 'Keyboard', family: 'generic', model: 'keyboard', connected: true, held: new Set(), pressed: new Set(), mx: 0, my: 0, nav: new Set(), navHeld: '', navRepeatAt: 0, pad: null, lastActive: nowMs, stickOn: false, rest: [], still: [] };
-      this.controllers.set('keyboard', c);
+      c = { key: s.key, index: -1, id: s.id, family: 'generic', model: 'keyboard', connected: true, held: new Set(), pressed: new Set(), mx: 0, my: 0, nav: new Set(), navHeld: '', navRepeatAt: 0, pad: null, lastActive: nowMs, stickOn: false, rest: [], still: [] };
+      this.controllers.set(s.key, c);
     }
     const held = new Set<Btn>();
-    const map: [string[], Btn][] = [
-      [['Space'], 'south'], [['KeyL'], 'east'], [['KeyJ'], 'west'], [['KeyK'], 'north'],
-      [['KeyC'], 'select'], [['KeyM'], 'l3'],
-    ];
-    for (const [codes, b] of map) {
-      if (codes.some((x) => k.has(x))) held.add(b);
+    const map: [string, Btn][] = [[s.move.up, 'up'], [s.move.down, 'down'], [s.move.left, 'left'], [s.move.right, 'right'], ...s.buttons];
+    for (const [code, b] of map) {
+      if (k.has(code)) held.add(b);
       // Quick taps (down and up within one frame) still count as presses.
-      if (codes.some((x) => this.keysPressed.has(x))) c.pressed.add(b);
+      if (this.keysPressed.has(code)) c.pressed.add(b);
     }
     for (const b of held) if (!c.held.has(b)) c.pressed.add(b);
     c.held = held;
-    const dx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    const dy = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+    const dx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+    const dy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
     const len = Math.hypot(dx, dy) || 1;
     c.mx = dx / len; c.my = dy / len;
+    if (held.size) c.lastActive = nowMs;
   }
 
   private updateNav(c: Controller) {
@@ -269,7 +293,7 @@ export class InputManager {
   takeMenuInput(key: string | null): MenuInput {
     const m: MenuInput = { ...EMPTY_MENU };
     for (const c of this.controllers.values()) {
-      if (c.key === 'keyboard') continue;
+      if (isKeyboard(c.key)) continue;
       if (key !== null && c.key !== key) { continue; }
       if (c.nav.has('up')) m.up = true;
       if (c.nav.has('down')) m.down = true;

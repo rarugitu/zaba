@@ -90,6 +90,8 @@ export const T = {
   butterflySpeed: 0.28,
   dragonflySpeed: 1.0,
   dragonflyHover: [s(1.5), s(3.5)] as [number, number],
+  /** How fast a hovering dragonfly bobs up and down (radians per tick; 0.075 ≈ one bob every 1.4 s). */
+  dragonflyBob: 0.075,
   hedgehogEvery: [s(90), s(150)] as [number, number],
   fishEvery: [s(10), s(25)] as [number, number],
   critterHideTicks: s(3),

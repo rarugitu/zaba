@@ -42,7 +42,7 @@ function fakePad(index: number, pressed: number[] = [], axes = [0, 0, 0, 0]) {
 describe('InputManager', () => {
   it('turns buttons into frog actions on the press edge only (§8.3)', () => {
     let pads: (Gamepad | null)[] = [fakePad(0)];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     pads = [fakePad(0, [0, 2, 3, 1])];
     im.poll(16);
@@ -54,7 +54,7 @@ describe('InputManager', () => {
   });
   it('a stick resting off-centre after a push stops the frog (hysteresis)', () => {
     let pads: (Gamepad | null)[] = [fakePad(0, [], [-1, 0, 0, 0])];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     const key = [...im.controllers.keys()][0];
     expect(im.takePlayerInput(key).mx).toBe(-1);
@@ -67,7 +67,7 @@ describe('InputManager', () => {
   });
   it('either stick or the D-pad moves; small stick drift is ignored (MV-02, IN-12)', () => {
     let pads: (Gamepad | null)[] = [fakePad(0, [], [0.1, 0.1, 0, 0])];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     const key = [...im.controllers.keys()][0];
     expect(im.takePlayerInput(key)).toMatchObject({ mx: 0, my: 0 });
@@ -80,7 +80,7 @@ describe('InputManager', () => {
   });
   it('all shoulders and triggers are the tongue; stick clicks are "that\'s me"', () => {
     let pads: (Gamepad | null)[] = [fakePad(0)];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     const key = [...im.controllers.keys()][0];
     for (const b of [4, 5, 6, 7]) {
@@ -94,7 +94,7 @@ describe('InputManager', () => {
   it('Home never joins; disconnects are reported (MP-02, MP-06)', () => {
     let pads: (Gamepad | null)[] = [fakePad(0)];
     const lost: string[] = [];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.onDisconnect = (c) => lost.push(c.key);
     im.poll(0);
     pads = [fakePad(0, [16])]; im.poll(1);
@@ -123,7 +123,7 @@ describe('whole-number scaling (AR-01, PF-03)', () => {
 describe('virtual controllers (IN-13)', () => {
   it('ignores Steam/vJoy/ViGEm virtual pads', () => {
     const virt = { ...fakePad(1), id: 'Steam Virtual Gamepad (Vendor: 28de Product: 11ff)' } as unknown as Gamepad;
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => [fakePad(0), virt] });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => [fakePad(0), virt] });
     im.poll(0);
     expect(im.controllers.size).toBe(1);
   });
@@ -133,7 +133,7 @@ describe('stick calibration (sticks that rest off-centre, trigger axes on non-st
   it('axes resting near ±1 (triggers/hats) are never read as a stick', () => {
     const hid = (axes: number[]) => ({ ...fakePad(0, [], axes), mapping: '' }) as unknown as Gamepad;
     let pads: (Gamepad | null)[] = [hid([0, 0, 0, -1])]; // non-standard pad: "right stick Y" is really a trigger at rest
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     const key = [...im.controllers.keys()][0];
     expect(im.takePlayerInput(key)).toMatchObject({ mx: 0, my: 0 });
@@ -144,7 +144,7 @@ describe('stick calibration (sticks that rest off-centre, trigger axes on non-st
   });
   it('a stick that keeps resting off-centre becomes the new centre', () => {
     let pads: (Gamepad | null)[] = [fakePad(0, [], [0, 0, 0, 0])];
-    const im = new InputManager({ keyboardFrog: false, savedProfiles: () => ({}), getGamepads: () => pads });
+    const im = new InputManager({ keyboardFrogs: false, savedProfiles: () => ({}), getGamepads: () => pads });
     im.poll(0);
     const key = [...im.controllers.keys()][0];
     pads = [fakePad(0, [], [0.4, 0, 0, 0])];
@@ -158,3 +158,52 @@ describe('stick calibration (sticks that rest off-centre, trigger axes on non-st
   });
 });
 
+
+describe('two frogs on one keyboard (D33, IN-05, §8.3)', () => {
+  const kb = () => new InputManager({ savedProfiles: () => ({}), getGamepads: () => [] });
+  const tap = (im: InputManager, code: string, t: number) => { im.keyDown(code); im.poll(t); im.keyUp(code); };
+
+  it('WASD + R tongue, T leap, Y croak', () => {
+    const im = kb();
+    tap(im, 'KeyR', 0);
+    expect(im.takePlayerInput('keyboard:wasd')).toMatchObject({ tongue: true, leap: false, croak: false });
+    tap(im, 'KeyT', 16);
+    expect(im.takePlayerInput('keyboard:wasd')).toMatchObject({ leap: true, tongue: false });
+    tap(im, 'KeyY', 32);
+    expect(im.takePlayerInput('keyboard:wasd')).toMatchObject({ croak: true, leap: false });
+    im.keyDown('KeyD'); im.keyDown('KeyW'); im.poll(48);
+    const m = im.takePlayerInput('keyboard:wasd');
+    expect(m.mx).toBeCloseTo(Math.SQRT1_2); expect(m.my).toBeCloseTo(-Math.SQRT1_2);
+  });
+
+  it('arrows + , tongue, . leap, / croak', () => {
+    const im = kb();
+    tap(im, 'Comma', 0);
+    expect(im.takePlayerInput('keyboard:arrows')).toMatchObject({ tongue: true });
+    tap(im, 'Period', 16);
+    expect(im.takePlayerInput('keyboard:arrows')).toMatchObject({ leap: true });
+    tap(im, 'Slash', 32);
+    expect(im.takePlayerInput('keyboard:arrows')).toMatchObject({ croak: true });
+    im.keyDown('ArrowLeft'); im.poll(48);
+    expect(im.takePlayerInput('keyboard:arrows')).toMatchObject({ mx: -1, my: 0 });
+  });
+
+  it('the two schemes are separate players, and either can join', () => {
+    const im = kb();
+    im.keyDown('KeyD'); im.keyDown('Period'); im.poll(0);
+    expect(im.takePlayerInput('keyboard:wasd')).toMatchObject({ mx: 1, leap: false });
+    expect(im.takePlayerInput('keyboard:arrows')).toMatchObject({ mx: 0, leap: true });
+    im.keyUp('KeyD'); im.keyUp('Period');
+    tap(im, 'KeyT', 16);
+    expect(im.joinPresses().map((c) => c.key)).toEqual(['keyboard:wasd']);
+  });
+
+  it('keyboard frogs never disconnect and never drive menus as a controller', () => {
+    const im = kb();
+    tap(im, 'KeyT', 0);
+    im.poll(16);
+    expect(im.controllers.has('keyboard:wasd')).toBe(true);
+    im.keyDown('Enter'); im.poll(32);
+    expect(im.takeMenuInput(null)).toMatchObject({ confirm: true, from: 'keyboard-menu' });
+  });
+});

@@ -50,7 +50,7 @@ export class App {
     this.dev = opts.dev;
     this.settings = store.loadSettings();
     this.i18n.set(this.settings.lang);
-    this.input = new InputManager({ keyboardFrog: opts.dev, savedProfiles: () => store.profiles(), getGamepads: opts.getGamepads });
+    this.input = new InputManager({ savedProfiles: () => store.profiles(), getGamepads: opts.getGamepads });
     this.world = new World({
       seed: opts.seed ?? (Date.now() & 0xffffffff),
       settings: { bumping: this.settings.bumping, stork: this.settings.stork },
