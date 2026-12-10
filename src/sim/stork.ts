@@ -102,7 +102,8 @@ export class StorkBrain {
         if (s.t === 1) w.sfx('sfx-stork-clack');
         if (s.t >= T.storkWarningTicks) {
           this.set('fly-in');
-          s.x = MEADOW_OBJECTS.storkEntry[0]; s.y = MEADOW_OBJECTS.storkEntry[1]; s.z = 50; s.flip = true;
+          [s.x, s.y] = w.pinRight(MEADOW_OBJECTS.storkEntry);
+          s.z = 50; s.flip = true;
           const spot = this.landingSpot();
           s.targetX = spot[0]; s.targetY = spot[1];
           w.emit({ type: 'stork', phase: 'arrive' });
@@ -251,6 +252,14 @@ export class StorkBrain {
       }
     }
     return best;
+  }
+
+  /** The meadow changed size (WD-07): keep the stork and where it's heading on the map. */
+  mapResized() {
+    const w = this.w, s = this.s;
+    if (!this.present || s.state === 'takeoff' || s.state === 'fly-out') return;
+    if (s.state !== 'fly-in' && !w.free(s.x, s.y, true)) [s.x, s.y] = w.nearestGrass(s.x, s.y);
+    if (!w.free(s.targetX, s.targetY, true)) [s.targetX, s.targetY] = w.nearestGrass(s.targetX, s.targetY);
   }
 
   /** A chorus chases the stork away (SK-09). */

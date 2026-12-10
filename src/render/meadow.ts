@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import type { App } from '../app/app.ts';
 import { T, calmTicks } from '../sim/tuning.ts';
-import type { Prop } from '../sim/map.ts';
+import type { MeadowMap, Prop } from '../sim/map.ts';
 import type { Frog } from '../sim/types.ts';
 import { hashSeed } from '../sim/rng.ts';
 import { frameAt, pointAt, spec } from './sheets.ts';
@@ -20,6 +20,9 @@ interface FxSprite { s: Phaser.GameObjects.Sprite; id: string; variant: string |
 
 export class MeadowScene extends Phaser.Scene {
   private frogSprites = new Map<number, { body: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Sprite; ring: Phaser.GameObjects.Sprite; arrow: Phaser.GameObjects.Sprite; blinkAt: number; blinkT: number }>();
+  /** The map the static sprites were built for; the world replaces its map when the window changes (WD-07). */
+  private builtMap: MeadowMap | null = null;
+  private ground: Phaser.GameObjects.Sprite[] = [];
   private propSprites = new Map<number, Phaser.GameObjects.Sprite>();
   private waterTiles: { s: Phaser.GameObjects.Sprite; id: string; variant: string | null }[] = [];
   private bugSprites = new Map<number, Phaser.GameObjects.Sprite>();
@@ -50,18 +53,9 @@ export class MeadowScene extends Phaser.Scene {
   get app(): App { return this.registry.get('app') as App; }
 
   create() {
-    const cam = this.cameras.main;
-    cam.setScroll(0, T.viewOffsetY);
-    cam.setBackgroundColor('#1d4a35');
-    this.buildGround();
-    this.buildProps();
+    this.cameras.main.setBackgroundColor('#1d4a35');
+    this.buildMap();
     this.tongue = this.add.graphics().setDepth(0);
-    // Ladybugs on a few flowers (CR-07): purely decorative.
-    const flowers = this.app.world.map.props.filter((p) => p.kind === 'flower');
-    for (let i = 0; i < Math.min(3, flowers.length); i++) {
-      const f = flowers[(i * 5 + 2) % flowers.length];
-      this.ladybugs.push({ s: this.add.sprite(f.x, f.y - 3, 'ladybug').setDepth(f.y + 0.5), x: f.x, y: f.y - 3, phase: i * 2.1 });
-    }
     this.snail = this.add.sprite(0, 0, 'snail').setVisible(false);
     this.hedgehog = this.add.sprite(0, 0, 'hedgehog').setVisible(false);
     this.fish = this.add.sprite(0, 0, 'fish').setVisible(false);
@@ -75,6 +69,37 @@ export class MeadowScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ static ground
 
+  /** (Re)build everything that only depends on the map. */
+  private buildMap() {
+    const map = this.app.world.map;
+    if (map === this.builtMap) return;
+    this.builtMap = map;
+    for (const s of this.ground) s.destroy();
+    for (const s of this.propSprites.values()) s.destroy();
+    for (const l of this.ladybugs) l.s.destroy();
+    this.ground = [];
+    this.waterTiles = [];
+    this.propSprites.clear();
+    this.ladybugs = [];
+    this.buildGround();
+    this.buildProps();
+    // Ladybugs on a few flowers (CR-07): purely decorative.
+    const flowers = map.props.filter((p) => p.kind === 'flower');
+    for (let i = 0; i < Math.min(3, flowers.length); i++) {
+      const f = flowers[(i * 5 + 2) % flowers.length];
+      this.ladybugs.push({ s: this.add.sprite(f.x, f.y - 3, 'ladybug').setDepth(f.y + 0.5), x: f.x, y: f.y - 3, phase: i * 2.1 });
+    }
+  }
+
+  /**
+   * The map covers the picture in whole tiles, so up to 15 px don't fit. They are cut off at the top (tree canopy;
+   * 8 px at 384×216, WD-01) and evenly at the sides (forest edge), never at the bottom, where frogs can hide.
+   */
+  private placeCamera() {
+    const { width, height } = this.app.world.map;
+    this.cameras.main.setScroll(Math.floor((width - this.scale.width) / 2), height - this.scale.height);
+  }
+
   private buildGround() {
     const map = this.app.world.map;
     const layout = map.layout;
@@ -85,9 +110,9 @@ export class MeadowScene extends Phaser.Scene {
     for (let ty = 0; ty < map.rows; ty++) for (let tx = 0; tx < map.cols; tx++) {
       const x = tx * T.tile, y = ty * T.tile;
       const h = hashSeed('ground', tx, ty);
-      if ('TB^'.includes(cell(tx, ty))) this.add.sprite(x, y, 'tile-forest-floor', frameAt('tile-forest-floor', 'still', 0, 'D', String(h % 4))).setOrigin(0).setDepth(D_GROUND);
-      else if (h % 8 === 0) this.add.sprite(x, y, 'tile-clover', frameAt('tile-clover', 'still', 0, 'D', String((h >>> 4) % 4))).setOrigin(0).setDepth(D_GROUND);
-      else this.add.sprite(x, y, 'tile-grass', frameAt('tile-grass', 'still', 0, 'D', String((h >>> 3) % 6))).setOrigin(0).setDepth(D_GROUND);
+      if ('TB^'.includes(cell(tx, ty))) this.groundSprite(x, y, 'tile-forest-floor', frameAt('tile-forest-floor', 'still', 0, 'D', String(h % 4)), D_GROUND);
+      else if (h % 8 === 0) this.groundSprite(x, y, 'tile-clover', frameAt('tile-clover', 'still', 0, 'D', String((h >>> 4) % 4)), D_GROUND);
+      else this.groundSprite(x, y, 'tile-grass', frameAt('tile-grass', 'still', 0, 'D', String((h >>> 3) % 6)), D_GROUND);
     }
     // 2. Pond and canopy band on the dual grid, shifted by half a tile (corner-based Wang set).
     for (let j = 0; j <= map.rows; j++) for (let i = 0; i <= map.cols; i++) {
@@ -96,12 +121,18 @@ export class MeadowScene extends Phaser.Scene {
       if (m === 15) this.waterTile(x, y, 'tile-water', null);
       else if (m > 0) this.waterTile(x, y, 'tile-shore', String(m));
       const c = (isCanopy(i - 1, j - 1) ? 1 : 0) | (isCanopy(i, j - 1) ? 2 : 0) | (isCanopy(i - 1, j) ? 4 : 0) | (isCanopy(i, j) ? 8 : 0);
-      if (c > 0) this.add.sprite(x, y, 'tile-canopy', frameAt('tile-canopy', 'still', 0, 'D', String(c))).setOrigin(0).setDepth(D_CANOPY + 1);
+      if (c > 0) this.groundSprite(x, y, 'tile-canopy', frameAt('tile-canopy', 'still', 0, 'D', String(c)), D_CANOPY + 1);
     }
   }
 
+  private groundSprite(x: number, y: number, id: string, frame: number, depth: number) {
+    const s = this.add.sprite(x, y, id, frame).setOrigin(0).setDepth(depth);
+    this.ground.push(s);
+    return s;
+  }
+
   private waterTile(x: number, y: number, id: string, variant: string | null) {
-    const s = this.add.sprite(x, y, id, frameAt(id, 'ripple', 0, 'D', variant)).setOrigin(0).setDepth(D_GROUND + 1);
+    const s = this.groundSprite(x, y, id, frameAt(id, 'ripple', 0, 'D', variant), D_GROUND + 1);
     this.waterTiles.push({ s, id, variant });
   }
 
@@ -337,13 +368,14 @@ export class MeadowScene extends Phaser.Scene {
 
   private drawStork() {
     const st = this.app.world.stork.s;
+    const map = this.app.world.map;
     const flying = st.state === 'fly-in' || st.state === 'fly-out';
     const onGround = !flying && st.state !== 'away' && st.state !== 'warning';
     // Warning: the big shadow sweeps across the meadow (SK-02).
     if (st.state === 'warning') {
       const p = st.t / T.storkWarningTicks;
       // The shadow is drawn wings left-right, so it sweeps from the top of the screen to the bottom.
-      this.storkSweep.setVisible(true).setPosition(Math.round(230 - p * 60), Math.round(-20 + p * 270));
+      this.storkSweep.setVisible(true).setPosition(Math.round(map.width * 0.6 - p * 60), Math.round(-20 + p * (map.height + 46)));
     } else this.storkSweep.setVisible(false);
     this.storkFly.setVisible(flying);
     this.stork.setVisible(onGround);
@@ -429,6 +461,8 @@ export class MeadowScene extends Phaser.Scene {
     const app = this.app;
     const steps = app.frame(time, delta);
     this.tickCounter += steps;
+    this.buildMap();
+    this.placeCamera();
     this.drawProps();
     this.drawFrogs();
     this.drawCritters();

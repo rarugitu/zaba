@@ -23,7 +23,10 @@ interface Item {
 
 interface Hit { x: number; y: number; w: number; h: number; index: number }
 
-const W = T.viewW, H = T.viewH;
+/** Picture size in game pixels; changes with the window (WD-07). Everything is placed from the middle or an edge. */
+let W: number = T.viewW, H: number = T.viewH;
+/** A y position designed for the 216 px high picture, kept at the same distance from the middle. */
+const midY = (y: number) => Math.round(H / 2 - T.viewH / 2) + y;
 const INK = 0x1f2433;
 const WHITE = 0xfbf7ef;
 
@@ -54,27 +57,43 @@ export class UIScene extends Phaser.Scene {
   private tr(k: TextKey) { return this.app.i18n.t(k); }
 
   create() {
+    W = this.scale.width; H = this.scale.height;
     this.hud = this.add.container(0, 0).setDepth(10);
     this.menu = this.add.container(0, 0).setDepth(20);
     for (let i = 0; i < 4; i++) {
-      const s = this.add.sprite(W / 2 + (i - 1.5) * 24, H - 9, 'ui-slot', frameAt('ui-slot', 'still', 0, 'D', 'empty'));
+      const s = this.add.sprite(0, 0, 'ui-slot', frameAt('ui-slot', 'still', 0, 'D', 'empty'));
       this.slots.push(s);
       this.hud.add(s);
     }
-    this.pressAny = this.add.sprite(W / 2, H / 2 + 6, 'ui-press-any', 0);
-    this.logo = this.add.sprite(W / 2, 40, 'logo', 0);
-    this.full = this.add.sprite(W / 2, H - 30, 'ui-full', 0).setVisible(false);
+    this.pressAny = this.add.sprite(0, 0, 'ui-press-any', 0);
+    this.logo = this.add.sprite(0, 0, 'logo', 0);
+    this.full = this.add.sprite(0, 0, 'ui-full', 0).setVisible(false);
     this.soundIcon = this.add.sprite(12, 12, 'ui-icon', frameAt('ui-icon', 'still', 0, 'D', 'sound-off'));
     this.soundText = this.add.container(24, 6);
     this.soundText.add(this.add.bitmapText(1, 1, FONT_KEY, '').setTint(INK));
     this.soundText.add(this.add.bitmapText(0, 0, FONT_KEY, '').setTint(WHITE));
     this.hud.add([this.pressAny, this.logo, this.full, this.soundIcon, this.soundText]);
 
+    this.layoutHud();
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => {
+      W = this.scale.width; H = this.scale.height;
+      this.layoutHud();
+      this.dirty = true;
+    });
+
     // Mouse (IN-06): hover focuses, click confirms; clicking anywhere also counts as a gesture for sound (AU-06).
     const canvas = this.game.canvas;
     canvas.addEventListener('pointerdown', (e) => this.onPointer(e, true));
     canvas.addEventListener('pointermove', (e) => this.onPointer(e, false));
     canvas.addEventListener('wheel', (e) => { if (this.app.screen === 'parent-page') { this.scroll = Math.max(0, this.scroll + Math.sign(e.deltaY)); this.dirty = true; } }, { passive: true });
+  }
+
+  /** Put the HUD pictures where they belong on the current picture size (whole pixels, AR-02). */
+  private layoutHud() {
+    const cx = Math.round(W / 2);
+    this.slots.forEach((s, i) => s.setPosition(cx + (i - 1.5) * 24, H - 9));
+    this.logo.setPosition(cx, midY(40));
+    this.full.setPosition(cx, H - 30);
   }
 
   // ------------------------------------------------------------------ input
@@ -248,7 +267,7 @@ export class UIScene extends Phaser.Scene {
   private renderPause() {
     const n = this.items.length, bw = 36, gap = 8;
     const total = n * bw + (n - 1) * gap;
-    const x0 = Math.round(W / 2 - total / 2), y0 = 80;
+    const x0 = Math.round(W / 2 - total / 2), y0 = midY(80);
     this.items.forEach((it, i) => {
       const x = x0 + i * (bw + gap);
       this.panel(x, y0, bw, bw);
@@ -289,7 +308,7 @@ export class UIScene extends Phaser.Scene {
     const owner = app.menuOwner ? app.input.controllers.get(app.menuOwner) : undefined;
     const fam: Family = owner?.family ?? 'generic';
     const prompt: 'ps' | 'xbox' | 'nintendo' | 'diamond' = fam === 'generic' ? 'diamond' : fam;
-    const w = 300, h = 150, x0 = Math.round(W / 2 - w / 2), y0 = 30;
+    const w = 300, h = 150, x0 = Math.round(W / 2 - w / 2), y0 = midY(30);
     this.panel(x0, y0, w, h);
     this.label(x0 + 12, y0 + 7, this.tr('controls.title'), INK);
     const pad = this.add.sprite(x0 + 70, y0 + 80, 'ui-controller', frameAt('ui-controller', 'still', 0, 'D', fam === 'generic' ? 'generic' : fam));
@@ -319,7 +338,7 @@ export class UIScene extends Phaser.Scene {
     const app = this.app;
     const text = pages(app.i18n.lang, app.version)[this.pageKey];
     const titleKey = { connect: 'parent.connect', install: 'parent.install', trouble: 'parent.trouble', credits: 'parent.credits', about: 'parent.about' }[this.pageKey] as TextKey;
-    const w = 340, h = 196, x0 = Math.round(W / 2 - w / 2), y0 = 10;
+    const w = 340, h = 196, x0 = Math.round(W / 2 - w / 2), y0 = midY(10);
     this.panel(x0, y0, w, h);
     this.label(x0 + 12, y0 + 7, this.tr(titleKey), INK);
     const lines = wrap(this, text, w - 28);
@@ -389,7 +408,7 @@ export class UIScene extends Phaser.Scene {
 
   private renderSetup() {
     const st = this.setupState;
-    const w = 300, h = 120, x0 = Math.round(W / 2 - w / 2), y0 = 48;
+    const w = 300, h = 120, x0 = Math.round(W / 2 - w / 2), y0 = midY(48);
     this.panel(x0, y0, w, h);
     this.label(x0 + 12, y0 + 7, this.tr('parent.setup'), INK);
     if (!st) return;
@@ -424,8 +443,8 @@ export class UIScene extends Phaser.Scene {
     this.logo.setVisible(attract);
     this.pressAny.setVisible(frogs.length < 4);
     this.pressAny.setFrame(frameAt('ui-press-any', 'pulse', calmTicks('ui-press-any', this.t, this.app.settings.reduceMotion), 'D'));
-    if (attract) this.pressAny.setPosition(W / 2, H / 2 + 6);
-    else this.pressAny.setPosition(W / 2 + 2 * 24 + 32, H - 18);
+    if (attract) this.pressAny.setPosition(Math.round(W / 2), midY(114));
+    else this.pressAny.setPosition(Math.round(W / 2) + 2 * 24 + 32, H - 18);
     this.pressAny.setAlpha(attract ? 1 : 0.75);
     this.full.setVisible(app.fullT > 0);
     // "Sound off" until a gesture unlocks audio (AU-06).

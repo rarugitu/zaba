@@ -1,19 +1,39 @@
 /**
- * Browser platform glue: whole-number scaling (AR-01, PF-03), letterbox, mouse pointer (UI-10),
+ * Browser platform glue: whole-number scaling (AR-01, PF-03), picture size (WD-07), mouse pointer (UI-10),
  * Screen Wake Lock (PW-08), fullscreen (UI-09), install prompt (UI-11), visibility (IN-10).
  */
 import { T } from '../sim/tuning.ts';
 
-/** Largest whole scale that fits, in PHYSICAL pixels; below 1× the picture shrinks smoothly. */
-export function computeScale(cssW: number, cssH: number, dpr: number): { scale: number; cssWidth: number; cssHeight: number } {
-  const physW = cssW * dpr, physH = cssH * dpr;
+export interface View {
+  /** Physical pixels per game pixel. */
+  scale: number;
+  /** Picture size in game pixels: at least 384×216, and enough to cover the window (AR-01, WD-07). */
+  viewW: number;
+  viewH: number;
+  /** Canvas size in CSS pixels. It can reach past the window by less than one game pixel. */
+  cssWidth: number;
+  cssHeight: number;
+}
+
+/**
+ * Largest whole scale at which 384×216 fits, in PHYSICAL pixels (below 1× the picture shrinks smoothly).
+ * The space left over is filled by showing more meadow, not by a border.
+ */
+export function computeScale(cssW: number, cssH: number, dpr: number): View {
+  // Browsers round the CSS size, so at odd zoom levels the product can miss the real size by a fraction.
+  const physW = Math.max(1, Math.round(cssW * dpr)), physH = Math.max(1, Math.round(cssH * dpr));
   const fit = Math.min(physW / T.viewW, physH / T.viewH);
   const scale = fit >= 1 ? Math.floor(fit) : fit;
-  return { scale, cssWidth: (T.viewW * scale) / dpr, cssHeight: (T.viewH * scale) / dpr };
+  const cover = (phys: number, min: number, maxTiles: number) => Math.max(min, Math.min(maxTiles * T.tile, Math.ceil(phys / scale - 1e-6)));
+  const viewW = cover(physW, T.viewW, T.maxMapCols), viewH = cover(physH, T.viewH, T.maxMapRows);
+  return { scale, viewW, viewH, cssWidth: (viewW * scale) / dpr, cssHeight: (viewH * scale) / dpr };
 }
 
 export class Platform {
   scale = 1;
+  /** Current picture size in game pixels. */
+  viewW: number = T.viewW;
+  viewH: number = T.viewH;
   private canvas: HTMLCanvasElement | null = null;
   private cursorTimer = 0;
   private wakeLock: { release: () => Promise<void> } | null = null;
@@ -21,7 +41,8 @@ export class Platform {
   deferredInstall: (Event & { prompt?: () => Promise<void> }) | null = null;
   installed = false;
   onVisibility: ((hidden: boolean) => void) | null = null;
-  onResize: (() => void) | null = null;
+  /** The picture size changed: resize the meadow and the canvas. */
+  onResize: ((viewW: number, viewH: number) => void) | null = null;
 
   attach(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -56,21 +77,29 @@ export class Platform {
     const dpr = window.devicePixelRatio || 1;
     const r = computeScale(window.innerWidth, window.innerHeight, dpr);
     this.scale = r.scale;
+    if (r.viewW !== this.viewW || r.viewH !== this.viewH) {
+      this.viewW = r.viewW;
+      this.viewH = r.viewH;
+      this.onResize?.(r.viewW, r.viewH);
+    }
     this.canvas.style.width = `${r.cssWidth}px`;
     this.canvas.style.height = `${r.cssHeight}px`;
-    // Forest border at the same pixel scale as the game (letterbox, AR-01).
+    // Centred only when the largest map can't cover the window; otherwise it starts in the corner, on whole pixels.
+    const centre = (win: number, size: number) => `${Math.max(0, Math.floor(((win - size) / 2) * dpr)) / dpr}px`;
+    this.canvas.style.marginLeft = centre(window.innerWidth, r.cssWidth);
+    this.canvas.style.marginTop = centre(window.innerHeight, r.cssHeight);
+    // Forest border at the same pixel scale as the game: seen while loading and around the largest map (AR-01).
     const tile = (16 * Math.max(1, Math.floor(r.scale))) / dpr;
     document.body.style.backgroundSize = `${tile}px ${tile}px`;
-    this.onResize?.();
   }
 
-  /** Map a mouse event to game coordinates (0..384, 0..216), or null if outside. */
+  /** Map a mouse event to picture coordinates (0..viewW, 0..viewH), or null if outside. */
   toGame(e: MouseEvent): { x: number; y: number } | null {
     if (!this.canvas) return null;
     const r = this.canvas.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * T.viewW;
-    const y = ((e.clientY - r.top) / r.height) * T.viewH;
-    if (x < 0 || y < 0 || x >= T.viewW || y >= T.viewH) return null;
+    const x = ((e.clientX - r.left) / r.width) * this.viewW;
+    const y = ((e.clientY - r.top) / r.height) * this.viewH;
+    if (x < 0 || y < 0 || x >= this.viewW || y >= this.viewH) return null;
     return { x, y };
   }
 

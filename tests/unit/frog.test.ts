@@ -77,7 +77,7 @@ describe('movement (MV)', () => {
     const w = worldWith(1);
     const f = w.frogs[0];
     run(w, 600, { mx: 0, my: -1 });
-    expect(f.y).toBeGreaterThan(T.viewOffsetY + 14);
+    expect(f.y).toBeGreaterThanOrEqual(T.minY);
     expect(w.free(f.x, f.y)).toBe(true);
     run(w, 600, { mx: -1, my: 0 });
     expect(f.x).toBeGreaterThan(8);

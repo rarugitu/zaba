@@ -135,16 +135,37 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.audio.running === true, undefined, { timeout: 5000 });
   });
 
-  test('scales by whole numbers in physical pixels (AR-01, PF-03)', async ({ page }) => {
+  test('scales by whole numbers and fills the window with meadow (AR-01, PF-03, WD-07)', async ({ page }) => {
     await boot(page);
-    const size = async () => page.evaluate(() => { const c = document.querySelector('canvas')!; return [c.clientWidth, c.clientHeight]; });
-    expect(await size()).toEqual([1920, 1080]);
-    await page.setViewportSize({ width: 1600, height: 900 });
+    await z(page, (zz) => { zz.app.world.join(); });
+    const state = () => z(page, (zz) => {
+      const c = document.querySelector('canvas')!, r = c.getBoundingClientRect(), cam = zz.game.scene.getScene('meadow').cameras.main, map = zz.app.world.map;
+      return { canvas: [c.width, c.height], scale: r.width / c.width, covers: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight,
+        camera: [cam.width, cam.height], tiles: [map.cols, map.rows], mapCovers: cam.scrollX >= 0 && cam.scrollY >= 0 && cam.scrollX + cam.width <= map.width && cam.scrollY + cam.height <= map.height };
+    });
+    const sizes: [number, number, number, number[], number[]][] = [
+      [1920, 1080, 5, [384, 216], [24, 14]],
+      [1600, 900, 4, [400, 225], [25, 15]],
+      [2560, 1440, 6, [427, 240], [27, 15]],
+      [1024, 768, 2, [512, 384], [32, 24]],
+      [3440, 1440, 6, [574, 240], [36, 15]],
+      [1920, 1080, 5, [384, 216], [24, 14]],
+    ];
+    for (const [width, height, scale, view, tiles] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(300);
+      expect(await state()).toEqual({ canvas: view, scale, covers: true, camera: view, tiles, mapCovers: true });
+    }
+  });
+
+  test('the mouse hits menu buttons on a bigger picture (IN-06, WD-07)', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await boot(page);
+    await z(page, (zz) => { zz.app.world.join(); zz.app.openPause('keyboard-menu'); });
     await page.waitForTimeout(200);
-    expect(await size()).toEqual([1536, 864]);
-    await page.setViewportSize({ width: 2560, height: 1440 });
-    await page.waitForTimeout(200);
-    expect(await size()).toEqual([2304, 1296]);
+    const hit = await z(page, (zz) => zz.game.scene.getScene('ui').hits[0]);
+    await page.mouse.click((hit.x + hit.w / 2) * 2, (hit.y + hit.h / 2) * 2);
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play', undefined, { timeout: 5000 });
   });
 
   test('loads nothing from other sites (PR-01)', async ({ page }) => {
