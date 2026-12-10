@@ -1,6 +1,6 @@
 /**
  * All tuning values in one place (GP-05). Times are in simulation ticks (60 per second, PF-02),
- * distances in pixels at the internal resolution (384×216, AT-01).
+ * distances in pixels at the internal resolution (384×216 or a bit more, AR-01, AT-01).
  */
 export const TICK_HZ = 60;
 export const s = (seconds: number) => Math.round(seconds * TICK_HZ);
@@ -8,12 +8,15 @@ export const s = (seconds: number) => Math.round(seconds * TICK_HZ);
 export const T = {
   // ---- World ----
   tile: 16,
+  /** The hand-made meadow. It's also the smallest map; bigger screens get more meadow (WD-07, src/sim/expand.ts). */
   mapCols: 24,
   mapRows: 14,
+  /** The largest map (1920 px). Only extremely long, thin windows reach it; they get a forest border again. */
+  maxMapCols: 120,
+  maxMapRows: 120,
+  /** The smallest picture; it always fits on the screen (AR-01). */
   viewW: 384,
   viewH: 216,
-  /** The top 8 px of the map are cut off by the screen edge (WD-01). */
-  viewOffsetY: 8,
   /** Frogs never go further up than this: the whole frog stays below the canopy band (bug fix: frogs got lost under the trees). */
   minY: 46,
 
@@ -79,6 +82,8 @@ export const T = {
   pushStrength: 0.5,
 
   // ---- Critters (CR) ----
+  // Bug and butterfly numbers are for the hand-made meadow; bigger meadows get proportionally more.
+  bugsStart: 9,
   bugsMin: 6,
   bugsMax: 12,
   bugRespawnTicks: s(3),
@@ -141,7 +146,7 @@ export const ANIM = {
   slowdown: {
     'bug-fly': 4, 'bug-gnat': 4, butterfly: 2.5, dragonfly: 4, ladybug: 2,
     'tile-water': 3, 'tile-shore': 3, 'prop-tall-grass': 2.5, 'prop-reeds': 2.5, 'tree-canopy': 2,
-    'fx-me-ring': 1.5, 'fx-me-arrow': 1.5, 'ui-press-any': 1.5,
+    'fx-me-ring': 1.5, 'fx-me-arrow': 1.5, 'ui-press-any': 1.5, 'ui-press-keys': 1.5,
   } as Record<string, number>,
 };
 

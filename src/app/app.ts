@@ -61,6 +61,11 @@ export class App {
     void requestPersistence();
   }
 
+  /** The picture changed size: make the meadow just big enough to cover it (WD-07). */
+  resizeView(viewW: number, viewH: number) {
+    this.world.resize(Math.ceil(viewW / T.tile), Math.ceil(viewH / T.tile));
+  }
+
   // ------------------------------------------------------------------ audio & gestures
 
   /** A user gesture happened (key, click, or a controller press read in the game loop): start sound (AU-06). */
@@ -210,7 +215,7 @@ export class App {
   }
 
   pan(x?: number): number {
-    return x === undefined ? 0 : Math.max(-0.8, Math.min(0.8, (x / T.viewW) * 2 - 1));
+    return x === undefined ? 0 : Math.max(-0.8, Math.min(0.8, (x / this.world.map.width) * 2 - 1));
   }
 
   play(id: SfxId, x?: number) { this.audio.play(id, { pan: this.pan(x) }); }

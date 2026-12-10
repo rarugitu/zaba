@@ -6,10 +6,11 @@
  * so nothing is lost on 120 Hz screens (PF-02).
  */
 import { NO_INPUT, type PlayerInput } from '../sim/types.ts';
+import { TouchPad } from './touch.ts';
 import { decodeHat, familyOf, modelKey, profileFor, type Btn, type Family, type Profile } from './profiles.ts';
 
 export interface Controller {
-  /** Stable key for this physical connection: gamepad index + id, or a keyboard scheme ("keyboard:wasd", "keyboard:arrows"). */
+  /** Stable key for this physical connection: gamepad index + id, a keyboard scheme ("keyboard:wasd", "keyboard:arrows"), or "touch". */
   key: string;
   index: number;
   id: string;
@@ -70,10 +71,20 @@ export const KEYBOARD_SCHEMES: { key: string; id: string; move: { up: string; do
   },
 ];
 
+/** What's printed on a key (US layout), from its physical position (KeyboardEvent.code). */
+export function keyLabel(code: string): string {
+  const named: Record<string, string> = {
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Slash: '/', Escape: 'Esc',
+  };
+  return named[code] ?? code.replace(/^Key/, '');
+}
+
 /** Keys the game uses, so the browser doesn't also scroll the page or open Firefox's quick find. */
 const GAME_KEYS = new Set(['Space', 'Tab', ...KEYBOARD_SCHEMES.flatMap((s) => [...Object.values(s.move), ...s.buttons.map(([k]) => k)])]);
 
 export const isKeyboard = (key: string) => key.startsWith('keyboard:');
+/** The on-screen controls on an iPad (IN-16), as one more controller. */
+export const TOUCH_KEY = 'touch';
 
 export interface InputOptions {
   /** The keyboard can play as up to two frogs (D33, IN-05). Default on; off in tests that only use pads. */
@@ -84,6 +95,7 @@ export interface InputOptions {
 
 export class InputManager {
   controllers = new Map<string, Controller>();
+  readonly touch = new TouchPad();
   private opts: InputOptions;
   private keysHeld = new Set<string>();
   /** Keys pressed during the current frame (swapped in by poll, so scene update order doesn't matter). */
@@ -190,13 +202,14 @@ export class InputManager {
       this.updateNav(c);
     }
     for (const c of this.controllers.values()) {
-      if (isKeyboard(c.key) || seen.has(c.key) || !c.connected) continue;
+      if (isKeyboard(c.key) || c.key === TOUCH_KEY || seen.has(c.key) || !c.connected) continue;
       c.connected = false;
       c.held.clear();
       this.onDisconnect?.(c);
       this.controllers.delete(c.key);
     }
     if (this.opts.keyboardFrogs !== false) for (const s of KEYBOARD_SCHEMES) this.pollKeyboard(s, nowMs);
+    if (this.touch.enabled) this.pollButtons(TOUCH_KEY, 'Touch screen', this.touch.held, this.touch.takeTaps(), nowMs);
     if (gesture) this.onGesture?.();
   }
 
@@ -226,19 +239,26 @@ export class InputManager {
 
   /** One keyboard scheme as a controller: its movement keys are a D-pad, its three keys face buttons (§8.3). */
   private pollKeyboard(s: (typeof KEYBOARD_SCHEMES)[number], nowMs: number) {
-    const k = this.keysHeld;
-    let c = this.controllers.get(s.key);
-    if (!c) {
-      c = { key: s.key, index: -1, id: s.id, family: 'generic', model: 'keyboard', connected: true, held: new Set(), pressed: new Set(), mx: 0, my: 0, nav: new Set(), navHeld: '', navRepeatAt: 0, pad: null, lastActive: nowMs, stickOn: false, rest: [], still: [] };
-      this.controllers.set(s.key, c);
-    }
-    const held = new Set<Btn>();
+    const held = new Set<Btn>(), tapped = new Set<Btn>();
     const map: [string, Btn][] = [[s.move.up, 'up'], [s.move.down, 'down'], [s.move.left, 'left'], [s.move.right, 'right'], ...s.buttons];
     for (const [code, b] of map) {
-      if (k.has(code)) held.add(b);
-      // Quick taps (down and up within one frame) still count as presses.
-      if (this.keysPressed.has(code)) c.pressed.add(b);
+      if (this.keysHeld.has(code)) held.add(b);
+      if (this.keysPressed.has(code)) tapped.add(b);
     }
+    this.pollButtons(s.key, s.id, held, tapped, nowMs);
+  }
+
+  /**
+   * A controller made of plain buttons (keys, or fingers on the screen). `tapped`: pressed since the last frame,
+   * so quick taps (down and up within one frame) still count.
+   */
+  private pollButtons(key: string, id: string, held: Set<Btn>, tapped: Set<Btn>, nowMs: number) {
+    let c = this.controllers.get(key);
+    if (!c) {
+      c = { key, index: -1, id, family: 'generic', model: key, connected: true, held: new Set(), pressed: new Set(), mx: 0, my: 0, nav: new Set(), navHeld: '', navRepeatAt: 0, pad: null, lastActive: nowMs, stickOn: false, rest: [], still: [] };
+      this.controllers.set(key, c);
+    }
+    for (const b of tapped) c.pressed.add(b);
     for (const b of held) if (!c.held.has(b)) c.pressed.add(b);
     c.held = held;
     const dx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);

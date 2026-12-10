@@ -6,7 +6,7 @@
  * - End: the jar glows, the bugs are let free, all frogs do a happy dance. No scores, no losing.
  * (The sticker for finishing arrives with the sticker album in v1.1.)
  */
-import { s } from './tuning.ts';
+import { T, s } from './tuning.ts';
 import type { World } from './world.ts';
 import { MEADOW_OBJECTS } from '../data/meadow.ts';
 
@@ -39,10 +39,16 @@ export class FlyFeast {
 
   get active(): boolean { return this.phase !== 'idle'; }
 
-  /** Where the jar stands: on the stump. */
+  /** Where the jar stands: on the stump closest to the mushroom ring. */
   get jar(): [number, number] {
-    const stump = this.w.map.props.find((p) => p.kind === 'stump');
-    return stump ? [stump.x, stump.y - 6] : [88, 100];
+    const [cx, cy] = MEADOW_OBJECTS.mushroomRing;
+    let best: [number, number] = [88, 100], bd = Infinity;
+    for (const p of this.w.map.props) {
+      if (p.kind !== 'stump') continue;
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d < bd) { bd = d; best = [p.x, p.y - 6]; }
+    }
+    return best;
   }
 
   private inRing(x: number, y: number): boolean {
@@ -95,7 +101,7 @@ export class FlyFeast {
 
   private swarm() {
     const w = this.w;
-    const n = Math.min(FEAST.swarmSize, FEAST.maxBugs - w.bugs.length);
+    const n = Math.min(FEAST.swarmSize, FEAST.maxBugs + (w.bugsMax - T.bugsMax) - w.bugs.length);
     for (let i = 0; i < n; i++) w.spawnBugNear(this.jar[0] + w.rnd.int(-60, 120), this.jar[1] + w.rnd.int(-30, 50));
   }
 

@@ -1,6 +1,6 @@
 /**
- * The meadow map (PRD §6.1, WD-05, D35): one character per 16×16 tile, exactly 24 × 14.
- * Row 0 is the half-hidden canopy (the top 8 px are off-screen).
+ * The hand-made meadow (PRD §6.1, WD-05, D35): one character per 16×16 tile, exactly 24 × 14.
+ * Row 0 is the half-hidden canopy. Bigger screens get more meadow to the right and below (WD-07, src/sim/expand.ts).
  *
  * Legend:
  *  ^ tree canopy (in front of frogs, blocks)   ~ pond
@@ -31,7 +31,8 @@ export const MEADOW_LAYOUT = [
 
 /**
  * Extra objects that the layout can't express (WD-05).
- * Coordinates are in pixels in map space (384×224).
+ * Coordinates are in pixels in map space (384×224). `World.pinRight` moves points beyond the right edge along
+ * when the meadow is wider.
  */
 export const MEADOW_OBJECTS = {
   /** The snail crawls back and forth along this path. */

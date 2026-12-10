@@ -6,6 +6,7 @@
 import { T } from './tuning.ts';
 import { Random } from './rng.ts';
 import { parseMap, type MeadowMap, type Prop } from './map.ts';
+import { expandLayout } from './expand.ts';
 import { MEADOW_LAYOUT, MEADOW_OBJECTS } from '../data/meadow.ts';
 import type {
   Bug, Butterfly, Dragonfly, FishJump, Frog, Hedgehog, Jump, PlayerInput, PropState, Snail,
@@ -26,7 +27,9 @@ export interface WorldOptions {
 }
 
 export class World {
-  readonly map: MeadowMap;
+  /** Replaced as a whole when the meadow changes size (`resize`). */
+  map: MeadowMap;
+  private readonly layout: string[];
   readonly rnd: Random;
   tick = 0;
   frogs: Frog[] = [];
@@ -51,10 +54,12 @@ export class World {
   private bugRespawnAt: number[] = [];
   private fishAt = 0;
   private bugHomes: [number, number][] = [];
+  private water: [number, number][] | null = null;
   private bushQuietUntil = new Map<number, number>();
 
   constructor(opts: WorldOptions = {}) {
-    this.map = parseMap(opts.layout ?? MEADOW_LAYOUT);
+    this.layout = opts.layout ?? MEADOW_LAYOUT;
+    this.map = parseMap(this.layout);
     this.rnd = new Random(opts.seed ?? 12345);
     this.settings = opts.settings ?? { bumping: true, stork: 'sometimes' };
     this.sessionNumber = (opts.previousSessions ?? 0) + 1;
@@ -62,6 +67,58 @@ export class World {
     this.stork = new StorkBrain(this);
     this.feast = new FlyFeast(this);
     this.initCritters();
+  }
+
+  // ------------------------------------------------------------------ map size (WD-07)
+
+  /**
+   * Grow or shrink the meadow to `cols` × `rows` tiles (never below the hand-made map). Safe at any time:
+   * everything in the hand-made part stays put, and whoever ends up outside moves to the nearest grass.
+   * Returns false when nothing changed.
+   */
+  resize(cols: number, rows: number): boolean {
+    cols = Math.max(this.layout[0].length, Math.min(T.maxMapCols, cols));
+    rows = Math.max(this.layout.length, Math.min(T.maxMapRows, rows));
+    if (cols === this.map.cols && rows === this.map.rows) return false;
+    this.map = parseMap(expandLayout(this.layout, cols, rows));
+    this.water = null;
+    const old = this.propState;
+    this.propState = new Map(this.map.props.map((p) => [p.id, old.get(p.id) ?? { anim: this.defaultAnim(p), animT: 0, timer: 0, open: false }]));
+
+    for (const f of this.frogs) {
+      if (f.state === 'gone') continue;
+      if (f.jump) {
+        // Mid-air: only the landing spot matters. (The way home always ends in the pond.)
+        const j = f.jump;
+        if (!this.free(j.toX, j.toY)) [j.toX, j.toY] = this.nearestGrass(j.toX, j.toY);
+      } else if (f.medium === 'land' && f.state !== 'carried' && !this.free(f.x, f.y)) [f.x, f.y] = this.nearestGrass(f.x, f.y);
+    }
+    this.stork.mapResized();
+    this.populate();
+    return true;
+  }
+
+  /** How much bigger than the hand-made meadow the map is (1 = the same). */
+  get areaScale(): number { return (this.map.cols * this.map.rows) / (T.mapCols * T.mapRows); }
+  get bugsMin(): number { return Math.round(T.bugsMin * this.areaScale); }
+  get bugsMax(): number { return Math.round(T.bugsMax * this.areaScale); }
+
+  /** A point given relative to the right edge of the hand-made map, moved to the current right edge. */
+  pinRight([x, y]: [number, number]): [number, number] {
+    return [x + (this.map.cols - T.mapCols) * T.tile, y];
+  }
+
+  /** The closest free grass to a point that may be blocked or off the map. */
+  nearestGrass(x: number, y: number): [number, number] {
+    const x0 = Math.max(T.tile, Math.min(this.map.width - T.tile - 1, x));
+    const y0 = Math.max(T.minY, Math.min(this.map.height - 2, y));
+    const reach = Math.max(this.map.width, this.map.height);
+    for (let r = 0; r <= reach; r += 4) for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const px = x0 + Math.cos(a) * r, py = y0 + Math.sin(a) * r;
+      if (this.free(px, py) && this.groundAt(px, py) === 'grass') return [px, py];
+    }
+    return [this.map.spawn.x - 40, this.map.spawn.y + 8];
   }
 
   // ------------------------------------------------------------------ helpers
@@ -809,16 +866,7 @@ export class World {
   // ------------------------------------------------------------------ critters (CR)
 
   private initCritters() {
-    // Bug homes: around the pond and the flowers (CR-01).
-    for (const p of this.map.props) if (p.kind === 'flower' || p.kind === 'reeds' || p.kind === 'lily-pad') this.bugHomes.push([p.x, p.y - 4]);
-    if (this.bugHomes.length === 0) this.bugHomes.push([this.map.width / 2, this.map.height / 2]);
-    for (let i = 0; i < 9; i++) this.spawnBug();
-    const flowers = this.map.props.filter((p) => p.kind === 'flower');
-    const variants = ['yellow', 'pink', 'lilac'] as const;
-    for (let i = 0; i < T.butterflies; i++) {
-      const fl = flowers[i % Math.max(1, flowers.length)];
-      this.butterflies.push({ id: this.nextId++, variant: variants[i % 3], x: fl?.x ?? 100, y: fl?.y ?? 100, z: 10, tx: fl?.x ?? 100, ty: fl?.y ?? 100, state: 'fly', t: this.rnd.int(0, 200), frogId: null });
-    }
+    this.populate();
     const water = this.waterPoints();
     for (let i = 0; i < T.dragonflies; i++) {
       const [x, y] = this.rnd.pick(water);
@@ -830,8 +878,36 @@ export class World {
     this.fishAt = this.rnd.int(T.fishEvery[0], T.fishEvery[1]);
   }
 
+  /** Bugs and butterflies for the current map; also moves the ones left outside a smaller map back in. */
+  private populate() {
+    const { width, height } = this.map;
+    const inX = (x: number) => Math.max(12, Math.min(width - 12, x));
+    const inY = (y: number) => Math.max(24, Math.min(height - 8, y));
+    // Bug homes: around the pond and the flowers (CR-01).
+    this.bugHomes = this.map.props.filter((p) => p.kind === 'flower' || p.kind === 'reeds' || p.kind === 'lily-pad').map((p) => [p.x, p.y - 4]);
+    if (this.bugHomes.length === 0) this.bugHomes.push([width / 2, height / 2]);
+    if (!this.feast.active && this.bugs.length > this.bugsMax) this.bugs.length = this.bugsMax;
+    for (const b of this.bugs) { b.x = inX(b.x); b.y = inY(b.y); b.homeX = inX(b.homeX); b.homeY = inY(b.homeY); }
+    while (this.bugs.length < Math.round(T.bugsStart * this.areaScale)) this.spawnBug();
+
+    const flowers = this.map.props.filter((p) => p.kind === 'flower');
+    const variants = ['yellow', 'pink', 'lilac'] as const;
+    const n = Math.round(T.butterflies * this.areaScale);
+    if (this.butterflies.length > n) this.butterflies.length = n;
+    for (const b of this.butterflies) { b.x = inX(b.x); b.y = inY(b.y); b.tx = inX(b.tx); b.ty = inY(b.ty); }
+    for (let i = this.butterflies.length; i < n; i++) {
+      // The first few start on the first flowers; extra ones spread over the whole meadow.
+      const fl = i < T.butterflies ? flowers[i % Math.max(1, flowers.length)] : this.rnd.pick(flowers);
+      this.butterflies.push({ id: this.nextId++, variant: variants[i % 3], x: fl?.x ?? 100, y: fl?.y ?? 100, z: 10, tx: fl?.x ?? 100, ty: fl?.y ?? 100, state: 'fly', t: this.rnd.int(0, 200), frogId: null });
+    }
+  }
+
   /** Centres of open-water tiles (no pads). */
   waterPoints(): [number, number][] {
+    return (this.water ??= this.findWater());
+  }
+
+  private findWater(): [number, number][] {
     const pts: [number, number][] = [];
     for (let ty = 0; ty < this.map.rows; ty++) for (let tx = 0; tx < this.map.cols; tx++) {
       if (this.map.ground[ty][tx] !== 'water') continue;
@@ -880,10 +956,10 @@ export class World {
     }
     this.bugRespawnAt = this.bugRespawnAt.filter((at) => {
       if (at > t) return true;
-      if (this.bugs.length < T.bugsMax) this.spawnBug();
+      if (this.bugs.length < this.bugsMax) this.spawnBug();
       return false;
     });
-    while (this.bugs.length < T.bugsMin && this.bugRespawnAt.length === 0) this.spawnBug();
+    while (this.bugs.length < this.bugsMin && this.bugRespawnAt.length === 0) this.spawnBug();
 
     // Butterflies (CR-02): flower to flower; land on still frogs.
     const flowers = this.map.props.filter((p) => p.kind === 'flower');
@@ -950,7 +1026,7 @@ export class World {
     const h = this.hedgehog;
     if (!h.active) {
       if (this.playTicks >= h.nextAt && this.frogs.length) {
-        const [[ax, ay], [bx, by]] = MEADOW_OBJECTS.hedgehogPath;
+        const [ax, ay] = MEADOW_OBJECTS.hedgehogPath[0], [bx, by] = this.pinRight(MEADOW_OBJECTS.hedgehogPath[1]);
         const fromLeft = this.rnd.chance(0.5);
         h.active = true; h.state = 'walk'; h.t = 0; h.sniffed = new Set();
         h.dir = fromLeft ? 1 : -1;
@@ -959,7 +1035,7 @@ export class World {
     } else {
       h.t++;
       if (h.state === 'walk') {
-        const [[ax, ay], [bx, by]] = MEADOW_OBJECTS.hedgehogPath;
+        const [ax, ay] = MEADOW_OBJECTS.hedgehogPath[0], [bx, by] = this.pinRight(MEADOW_OBJECTS.hedgehogPath[1]);
         const ty = h.dir === 1 ? by : ay;
         h.x += h.dir * 0.3; h.y += (ty - h.y) * 0.002;
         const near = this.frogs.find((f) => f.state !== 'gone' && !h.sniffed.has(f.id) && dist(f.x, f.y, h.x, h.y) < 22);

@@ -89,6 +89,39 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play');
   });
 
+  for (const how of ['controller', 'keyboard'] as const) {
+    test(`the controller and arrow keys pictures go away when the first frog joins by ${how}, and return when it leaves (UI-02)`, async ({ page }) => {
+      await boot(page);
+      const iconIs = (visible: boolean) => page.waitForFunction((v) => { const ui = (window as any).__zaba.game.scene.getScene('ui'); return ui.pressAny.visible === v && ui.pressKeys.visible === v; }, visible, { timeout: 5000 });
+      await iconIs(true);
+      if (how === 'controller') { await connect(page, 0); await tap(page, 0, B.south); } else await page.keyboard.press('ArrowLeft');
+      await page.waitForFunction(() => (window as any).__zaba.app.world.frogs[0]?.state === 'idle', undefined, { timeout: 5000 });
+      await iconIs(false);
+      await z(page, (zz) => zz.app.world.leave(zz.app.world.frogs[0].id));
+      await iconIs(true);
+    });
+  }
+
+  test('the controls picture shows the controller and both keyboard layouts (UI-06)', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('ArrowLeft');
+    await connect(page, 0);
+    await tap(page, 0, B.south);
+    await page.waitForFunction(() => (window as any).__zaba.app.world.frogs.length === 2);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'pause');
+    for (const key of ['ArrowRight', 'ArrowRight', 'Enter']) { await page.keyboard.press(key); await page.waitForTimeout(100); }
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'controls');
+    await page.waitForTimeout(200);
+    const shown = await z(page, (zz) => {
+      const list = zz.game.scene.getScene('ui').menu.list;
+      return { text: list.filter((o: any) => o.type === 'BitmapText').map((o: any) => o.text), prompts: list.filter((o: any) => o.texture?.key === 'ui-prompt').length, keys: list.filter((o: any) => o.texture?.key === 'ui-key').length };
+    });
+    expect(shown.text).toEqual(expect.arrayContaining(['W', 'A', 'S', 'D', 'R', 'T', 'Y', '↑', '←', '↓', '→', ',', '.', '/', 'Esc']));
+    expect(shown.keys).toBe(16); // 4 + 3 + Esc for each layout
+    expect(shown.prompts).toBe(7); // stick, D-pad, 4 face buttons, Start
+  });
+
   test('two frogs play on one keyboard; Esc pauses, Enter resumes (D33, IN-05)', async ({ page }) => {
     await boot(page);
     // WASD + T (leap) joins one frog, arrows + . (leap) another.
@@ -135,16 +168,42 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.audio.running === true, undefined, { timeout: 5000 });
   });
 
-  test('scales by whole numbers in physical pixels (AR-01, PF-03)', async ({ page }) => {
+  test('scales by whole numbers and fills the window with meadow (AR-01, PF-03, WD-07)', async ({ page }) => {
     await boot(page);
-    const size = async () => page.evaluate(() => { const c = document.querySelector('canvas')!; return [c.clientWidth, c.clientHeight]; });
-    expect(await size()).toEqual([1920, 1080]);
-    await page.setViewportSize({ width: 1600, height: 900 });
+    await z(page, (zz) => { zz.app.world.join(); });
+    const state = () => z(page, (zz) => {
+      const c = document.querySelector('canvas')!, r = c.getBoundingClientRect(), cam = zz.game.scene.getScene('meadow').cameras.main, map = zz.app.world.map;
+      return { canvas: [c.width, c.height], scale: r.width / c.width, covers: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight,
+        camera: [cam.width, cam.height], tiles: [map.cols, map.rows], mapCovers: cam.scrollX >= 0 && cam.scrollY >= 0 && cam.scrollX + cam.width <= map.width && cam.scrollY + cam.height <= map.height };
+    });
+    const sizes: [number, number, number, number[], number[]][] = [
+      [1920, 1080, 5, [384, 216], [24, 14]],
+      [1600, 900, 4, [400, 225], [25, 15]],
+      [2560, 1440, 6, [427, 240], [27, 15]],
+      [1024, 768, 2, [512, 384], [32, 24]],
+      [3440, 1440, 6, [574, 240], [36, 15]],
+      [1920, 1080, 5, [384, 216], [24, 14]],
+    ];
+    for (const [width, height, scale, view, tiles] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(300);
+      expect(await state()).toEqual({ canvas: view, scale, covers: true, camera: view, tiles, mapCovers: true });
+    }
+  });
+
+  test('the mouse hits menu buttons on a bigger picture (IN-06, WD-07)', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await boot(page);
+    await z(page, (zz) => { zz.app.world.join(); zz.app.openPause('keyboard-menu'); });
     await page.waitForTimeout(200);
-    expect(await size()).toEqual([1536, 864]);
-    await page.setViewportSize({ width: 2560, height: 1440 });
-    await page.waitForTimeout(200);
-    expect(await size()).toEqual([2304, 1296]);
+    const hit = await z(page, (zz) => zz.game.scene.getScene('ui').hits[0]);
+    await page.mouse.click((hit.x + hit.w / 2) * 2, (hit.y + hit.h / 2) * 2);
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play', undefined, { timeout: 5000 });
+  });
+
+  test('no on-screen controls on a computer (IN-16)', async ({ page }) => {
+    await boot(page);
+    expect(await z(page, (zz) => zz.game.scene.getScene('ui').touch)).toBeNull();
   });
 
   test('loads nothing from other sites (PR-01)', async ({ page }) => {

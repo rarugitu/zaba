@@ -45,7 +45,7 @@ export function parseMap(layout: string[]): MeadowMap {
   const errors: string[] = [];
   const rows = layout.length;
   const cols = layout[0]?.length ?? 0;
-  if (rows !== T.mapRows || cols !== T.mapCols) errors.push(`map must be ${T.mapCols}×${T.mapRows}, got ${cols}×${rows}`);
+  if (rows < T.mapRows || cols < T.mapCols) errors.push(`map must be at least ${T.mapCols}×${T.mapRows}, got ${cols}×${rows}`);
   layout.forEach((r, i) => { if (r.length !== cols) errors.push(`row ${i} has ${r.length} columns`); });
 
   const ground: Ground[][] = [];
@@ -53,13 +53,15 @@ export function parseMap(layout: string[]): MeadowMap {
   const tallGrass: boolean[][] = [];
   const props: Prop[] = [];
   let spawn: { x: number; y: number } | null = null;
-  let nextId = 1;
-  const add = (p: Omit<Prop, 'id'>) => props.push({ id: nextId++, ...p });
+  // Ids come from the tile position, so props keep their id (and state) when the meadow grows (WD-07).
+  let tileId = 0;
+  const add = (p: Omit<Prop, 'id'>) => props.push({ id: tileId++, ...p });
 
   for (let ty = 0; ty < rows; ty++) {
     ground.push([]); blocked.push([]); tallGrass.push([]);
     for (let tx = 0; tx < cols; tx++) {
       const ch = layout[ty][tx];
+      tileId = 1 + (ty * 1024 + tx) * 4;
       const [cx, cy] = tileCenter(tx, ty);
       const bottom = ty * T.tile + 15;
       const r = rng(hashSeed('tile', tx, ty));

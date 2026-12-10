@@ -118,6 +118,9 @@ export class AudioEngine {
       onProgress?.(1);
       return; // no Web Audio: the game runs silently
     }
+    // iPad: without this, Silent Mode mutes Web Audio although Safari shows the tab as playing (AU-06).
+    const session = (globalThis.navigator as (Navigator & { audioSession?: { type: string } }) | undefined)?.audioSession;
+    if (session) try { session.type = 'playback'; } catch { /* keep the default */ }
     let ctx: AudioContext;
     try {
       // Run the context at our synthesis rate (44.1 kHz); the browser resamples to the device (e.g. 48 kHz on Macs).

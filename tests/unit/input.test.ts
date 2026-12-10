@@ -110,13 +110,28 @@ describe('whole-number scaling (AR-01, PF-03)', () => {
   it('fits by whole numbers in physical pixels', () => {
     expect(computeScale(1920, 1080, 1).scale).toBe(5);
     expect(computeScale(3840, 2160, 1).scale).toBe(10);
-    expect(computeScale(2560, 1440, 1)).toMatchObject({ scale: 6, cssWidth: 2304, cssHeight: 1296 });
+    expect(computeScale(2560, 1440, 1)).toMatchObject({ scale: 6, viewW: 427, viewH: 240 });
     // Retina MacBook Pro 14" in fullscreen: 1512×982 CSS px at 2×.
-    expect(computeScale(1512, 982, 2)).toMatchObject({ scale: 7, cssWidth: 1344, cssHeight: 756 });
+    expect(computeScale(1512, 982, 2)).toMatchObject({ scale: 7, viewW: 432, viewH: 281 });
     // Windows at 150 %: 1280×720 CSS px = 1920×1080 physical.
     expect(computeScale(1280, 720, 1.5).scale).toBe(5);
     // Tiny window: shrinks smoothly.
     expect(computeScale(300, 200, 1).scale).toBeLessThan(1);
+  });
+  it('covers the whole window at any size and zoom, by less than one extra game pixel (WD-07)', () => {
+    expect(computeScale(1920, 1080, 1)).toMatchObject({ viewW: 384, viewH: 216, cssWidth: 1920, cssHeight: 1080 });
+    for (const dpr of [1, 1.1, 1.25, 1.5, 2, 3]) for (let w = 250; w <= 3440; w += 97) for (const h of [Math.round(w * 0.4), Math.round(w * 0.5625), Math.round(w * 0.75), w]) {
+      const r = computeScale(w, h, dpr);
+      expect(r.viewW).toBeGreaterThanOrEqual(384);
+      expect(r.viewH).toBeGreaterThanOrEqual(216);
+      for (const [size, win] of [[r.cssWidth, w], [r.cssHeight, h]]) {
+        expect(size * dpr).toBeGreaterThanOrEqual(win * dpr - 0.51);
+        expect(size * dpr).toBeLessThan(win * dpr + r.scale + 0.51);
+      }
+    }
+  });
+  it('stops growing at the largest map', () => {
+    expect(computeScale(400, 4000, 1)).toMatchObject({ scale: 1, viewW: 400, viewH: 1920 });
   });
 });
 

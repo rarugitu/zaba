@@ -10,6 +10,8 @@ import { T, calmTicks } from '../sim/tuning.ts';
 import { FONT_KEY, textWidth, wrap } from './text.ts';
 import { frameAt, spec } from './sheets.ts';
 import type { Family } from '../input/profiles.ts';
+import { KEYBOARD_SCHEMES, keyLabel } from '../input/input.ts';
+import { TouchControls } from './touch.ts';
 import { STANDARD_PROFILE, type Btn, type Profile } from '../input/profiles.ts';
 
 interface Item {
@@ -21,17 +23,28 @@ interface Item {
   right?: () => void;
 }
 
-interface Hit { x: number; y: number; w: number; h: number; index: number }
+/** `split`: clicks left of this x turn the value down, the others turn it up. */
+interface Hit { x: number; y: number; w: number; h: number; index: number; split?: number }
 
-const W = T.viewW, H = T.viewH;
+/** Picture size in game pixels; changes with the window (WD-07). Everything is placed from the middle or an edge. */
+let W: number = T.viewW, H: number = T.viewH;
+/** A y position designed for the 216 px high picture, kept at the same distance from the middle. */
+const midY = (y: number) => Math.round(H / 2 - T.viewH / 2) + y;
 const INK = 0x1f2433;
 const WHITE = 0xfbf7ef;
+/** Line height on the Parent corner pages. */
+const LINE_H = 12;
 
 export class UIScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Container;
   private menu!: Phaser.GameObjects.Container;
   private slots: Phaser.GameObjects.Sprite[] = [];
   private pressAny!: Phaser.GameObjects.Sprite;
+  private pressKeys!: Phaser.GameObjects.Sprite;
+  /** On-screen controls, only on an iPad (IN-16). */
+  private touch: TouchControls | null = null;
+  /** A finger on a menu: where it went down, and whether it has scrolled since. */
+  private finger: { id: number; y: number; scroll: number; moved: boolean } | null = null;
   private logo!: Phaser.GameObjects.Sprite;
   private full!: Phaser.GameObjects.Sprite;
   private soundIcon!: Phaser.GameObjects.Sprite;
@@ -54,30 +67,79 @@ export class UIScene extends Phaser.Scene {
   private tr(k: TextKey) { return this.app.i18n.t(k); }
 
   create() {
+    W = this.scale.width; H = this.scale.height;
     this.hud = this.add.container(0, 0).setDepth(10);
     this.menu = this.add.container(0, 0).setDepth(20);
     for (let i = 0; i < 4; i++) {
-      const s = this.add.sprite(W / 2 + (i - 1.5) * 24, H - 9, 'ui-slot', frameAt('ui-slot', 'still', 0, 'D', 'empty'));
+      const s = this.add.sprite(0, 0, 'ui-slot', frameAt('ui-slot', 'still', 0, 'D', 'empty'));
       this.slots.push(s);
       this.hud.add(s);
     }
-    this.pressAny = this.add.sprite(W / 2, H / 2 + 6, 'ui-press-any', 0);
-    this.logo = this.add.sprite(W / 2, 40, 'logo', 0);
-    this.full = this.add.sprite(W / 2, H - 30, 'ui-full', 0).setVisible(false);
+    this.pressAny = this.add.sprite(0, 0, 'ui-press-any', 0);
+    this.pressKeys = this.add.sprite(0, 0, 'ui-press-keys', 0);
+    this.logo = this.add.sprite(0, 0, 'logo', 0);
+    this.full = this.add.sprite(0, 0, 'ui-full', 0).setVisible(false);
     this.soundIcon = this.add.sprite(12, 12, 'ui-icon', frameAt('ui-icon', 'still', 0, 'D', 'sound-off'));
     this.soundText = this.add.container(24, 6);
     this.soundText.add(this.add.bitmapText(1, 1, FONT_KEY, '').setTint(INK));
     this.soundText.add(this.add.bitmapText(0, 0, FONT_KEY, '').setTint(WHITE));
-    this.hud.add([this.pressAny, this.logo, this.full, this.soundIcon, this.soundText]);
+    this.hud.add([this.pressAny, this.pressKeys, this.logo, this.full, this.soundIcon, this.soundText]);
+
+    if (this.app.platform.touchControls) this.touch = new TouchControls(this, this.app);
+    this.layoutHud();
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => {
+      W = this.scale.width; H = this.scale.height;
+      this.layoutHud();
+      this.touch?.resize();
+      this.dirty = true;
+    });
 
     // Mouse (IN-06): hover focuses, click confirms; clicking anywhere also counts as a gesture for sound (AU-06).
     const canvas = this.game.canvas;
-    canvas.addEventListener('pointerdown', (e) => this.onPointer(e, true));
-    canvas.addEventListener('pointermove', (e) => this.onPointer(e, false));
+    // A finger clicks when it lifts: browsers only allow fullscreen then, and until then it may still scroll a page.
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') this.onPointer(e, true); else this.fingerDown(e); });
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.onPointer(e, false); else this.fingerMove(e); });
+    canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') this.fingerUp(e); });
+    canvas.addEventListener('pointercancel', () => { this.finger = null; });
     canvas.addEventListener('wheel', (e) => { if (this.app.screen === 'parent-page') { this.scroll = Math.max(0, this.scroll + Math.sign(e.deltaY)); this.dirty = true; } }, { passive: true });
   }
 
+  /** Put the HUD pictures where they belong on the current picture size (whole pixels, AR-02). */
+  private layoutHud() {
+    const cx = Math.round(W / 2);
+    this.slots.forEach((s, i) => s.setPosition(cx + (i - 1.5) * 24, H - 9));
+    this.logo.setPosition(cx, midY(40));
+    // On an iPad the on-screen controls stand in for the keys.
+    this.pressAny.setPosition(this.touch ? cx : cx - 30, midY(114));
+    this.pressKeys.setPosition(cx + 30, midY(114));
+    this.full.setPosition(cx, H - 30);
+  }
+
   // ------------------------------------------------------------------ input
+
+  private fingerDown(e: PointerEvent) {
+    const p = this.app.platform.toGame(e);
+    if (!p || this.app.screen === 'play' || this.finger) return;
+    this.finger = { id: e.pointerId, y: p.y, scroll: this.scroll, moved: false };
+    this.onPointer(e, false);
+  }
+
+  private fingerMove(e: PointerEvent) {
+    const f = this.finger, p = this.app.platform.toGame(e);
+    if (!f || !p || f.id !== e.pointerId) return;
+    if (Math.abs(p.y - f.y) > 6) f.moved = true;
+    if (!f.moved || this.app.screen !== 'parent-page') return;
+    const scroll = Math.max(0, f.scroll + Math.round((f.y - p.y) / LINE_H));
+    if (scroll !== this.scroll) { this.scroll = scroll; this.dirty = true; }
+  }
+
+  private fingerUp(e: PointerEvent) {
+    this.app.gesture();
+    const f = this.finger;
+    if (!f || f.id !== e.pointerId) return; // e.g. the finger that just pressed pause
+    this.finger = null;
+    if (!f.moved) this.onPointer(e, true);
+  }
 
   private onPointer(e: PointerEvent, click: boolean) {
     const app = this.app;
@@ -92,7 +154,10 @@ export class UIScene extends Phaser.Scene {
     if (click) {
       const it = this.items[hit.index];
       if (it?.confirm) { it.confirm(); app.play('ui-confirm'); }
-      else if (it?.right) { it.right(); app.play('ui-move'); }
+      else if (it?.right) {
+        if (it.left && hit.split !== undefined && p.x < hit.split && p.x > hit.split - 40) it.left(); else it.right();
+        app.play('ui-move');
+      }
       this.dirty = true;
     }
   }
@@ -248,7 +313,7 @@ export class UIScene extends Phaser.Scene {
   private renderPause() {
     const n = this.items.length, bw = 36, gap = 8;
     const total = n * bw + (n - 1) * gap;
-    const x0 = Math.round(W / 2 - total / 2), y0 = 80;
+    const x0 = Math.round(W / 2 - total / 2), y0 = midY(80);
     this.items.forEach((it, i) => {
       const x = x0 + i * (bw + gap);
       this.panel(x, y0, bw, bw);
@@ -273,44 +338,78 @@ export class UIScene extends Phaser.Scene {
       if (i === this.focus) this.focusFrame(x0 + 4, y - 3, w - 8, rowH + 2);
       this.icon(x0 + 16, y + 6, it.icon);
       this.label(x0 + 28, y + 2, it.label(), INK);
+      let split: number | undefined;
       if (it.value) {
         const v = it.value();
         const arrows = it.left ? `‹ ${v} ›`.replace('‹', '<').replace('›', '>') : v;
         this.label(x0 + w - 12 - textWidth(this, arrows), y + 2, arrows, 0x2d6b3b);
+        split = x0 + w - 12 - textWidth(this, arrows) / 2;
       }
-      this.hits.push({ x: x0 + 4, y: y - 2, w: w - 8, h: rowH, index: i });
+      this.hits.push({ x: x0 + 4, y: y - 2, w: w - 8, h: rowH, index: i, split });
     });
     this.backButton();
   }
 
-  /** Controls picture (UI-06): the detected controller, with each action shown as a frog picture. */
+  /** A keycap with its name, centred on (cx, cy). */
+  private key(cx: number, cy: number, code: string) {
+    const name = keyLabel(code);
+    const tiny = name === ',' || name === '.'; // too small to read at the normal size
+    const tw = (textWidth(this, name) - 1) * (tiny ? 2 : 1);
+    const w = Math.max(14, tw + 8), x = Math.round(cx - w / 2), y = Math.round(cy - 7);
+    this.menu.add(this.add.nineslice(x, y, 'ui-key', 0, w, 15, 4, 4, 4, 5).setOrigin(0));
+    const b = this.label(x + Math.floor((w - tw) / 2), tiny ? y - 7 : y + 1, name, INK);
+    if (tiny) b.setScale(2);
+  }
+
+  /**
+   * Controls picture (UI-06): what every button and key does, side by side for a controller and for the two
+   * frogs on the keyboard (IN-05). Each action is a frog picture.
+   */
   private renderControls() {
     const app = this.app;
     const owner = app.menuOwner ? app.input.controllers.get(app.menuOwner) : undefined;
-    const fam: Family = owner?.family ?? 'generic';
+    // The controller in use; with a keyboard or the touch screen in charge, any connected one.
+    const pad = owner?.pad ? owner : [...app.input.controllers.values()].find((c) => c.pad);
+    const fam: Family = pad?.family ?? 'generic';
     const prompt: 'ps' | 'xbox' | 'nintendo' | 'diamond' = fam === 'generic' ? 'diamond' : fam;
-    const w = 300, h = 150, x0 = Math.round(W / 2 - w / 2), y0 = 30;
+    const w = 340, h = 200, x0 = Math.round(W / 2 - w / 2), y0 = midY(8);
     this.panel(x0, y0, w, h);
-    this.label(x0 + 12, y0 + 7, this.tr('controls.title'), INK);
-    const pad = this.add.sprite(x0 + 70, y0 + 80, 'ui-controller', frameAt('ui-controller', 'still', 0, 'D', fam === 'generic' ? 'generic' : fam));
-    this.menu.add(pad);
+    this.label(x0 + 12, y0 + 8, this.tr('controls.title'), INK);
     const ownerFrog = app.menuOwner ? app.frogFor(app.menuOwner) : undefined;
     const frogTex = `frog-p${(ownerFrog?.player ?? 0) + 1}`;
-    const rows: [string, string, number, string][] = [
-      ['south', 'leap-air', 0, this.tr('action.leap')],
-      ['west', 'tongue', 2, this.tr('action.tongue')],
-      ['north', 'croak', 2, this.tr('action.croak')],
-      ['east', 'crouch', 1, this.tr('action.hide')],
-      ['start', 'idle', 0, this.tr('action.pause')],
+    const frogAnims = spec(frogTex).anims;
+    const padX = x0 + 144, keysX = [x0 + 220, x0 + 292];
+
+    this.menu.add(this.add.sprite(padX, y0 + 30, 'ui-controller', frameAt('ui-controller', 'still', 0, 'D', fam)));
+    const button = (name: string, x: number, y: number) => this.menu.add(this.add.sprite(x, y, 'ui-prompt', frameAt('ui-prompt', name, 0, 'D', prompt)));
+
+    const rows: { btn: Btn | 'move'; anim: string; frame: number; text: string }[] = [
+      { btn: 'move', anim: 'hop', frame: 1, text: this.tr('action.move') },
+      { btn: 'south', anim: 'leap-air', frame: 0, text: this.tr('action.leap') },
+      { btn: 'west', anim: 'tongue', frame: 2, text: this.tr('action.tongue') },
+      { btn: 'north', anim: 'croak', frame: 2, text: this.tr('action.croak') },
+      { btn: 'east', anim: 'crouch', frame: 1, text: this.tr('action.hide') },
+      { btn: 'start', anim: 'idle', frame: 0, text: this.tr('action.pause') },
     ];
-    rows.forEach(([btn, anim, frame, text], i) => {
-      const y = y0 + 34 + i * 22;
-      this.menu.add(this.add.sprite(x0 + 150, y, 'ui-prompt', frameAt('ui-prompt', btn, 0, 'D', prompt)));
-      const sp = spec(frogTex);
-      const a = sp.anims.find((x) => x.name === anim)!;
-      const fr = frameAt(frogTex, anim, Math.round((frame * a.ms * 60) / 1000), 'S');
-      this.menu.add(this.add.sprite(x0 + 176, y - 2, frogTex, fr));
-      this.label(x0 + 196, y - 5, text, INK);
+    rows.forEach(({ btn, anim, frame, text }, i) => {
+      const y = y0 + 64 + i * 23;
+      if (i > 0) this.menu.add(this.add.rectangle(x0 + 12, y - 12, w - 24, 1, 0xc98f5a, 0.5).setOrigin(0));
+      const ms = frogAnims.find((a) => a.name === anim)!.ms;
+      this.menu.add(this.add.sprite(x0 + 26, y - 2, frogTex, frameAt(frogTex, anim, Math.round((frame * ms * 60) / 1000), 'S')));
+      this.label(x0 + 44, y - 5, text, INK);
+      if (btn === 'move') { button('stick', padX - 7, y); button('dpad', padX + 7, y); } else button(btn, padX, y);
+      KEYBOARD_SCHEMES.forEach((s, k) => {
+        const x = keysX[k];
+        if (btn === 'move') {
+          // Like on the keyboard: up above left, down, right.
+          this.key(x, y - 15, s.move.up);
+          [s.move.left, s.move.down, s.move.right].forEach((code, j) => this.key(x + (j - 1) * 15, y, code));
+          return;
+        }
+        const code = btn === 'start' ? 'Escape' : s.buttons.find(([, b]) => b === btn)?.[0];
+        if (code) this.key(x, y, code);
+        else this.label(x - 2, y - 5, '–', 0x8a7f6a); // hiding is controller only
+      });
     });
     this.backButton();
   }
@@ -319,13 +418,13 @@ export class UIScene extends Phaser.Scene {
     const app = this.app;
     const text = pages(app.i18n.lang, app.version)[this.pageKey];
     const titleKey = { connect: 'parent.connect', install: 'parent.install', trouble: 'parent.trouble', credits: 'parent.credits', about: 'parent.about' }[this.pageKey] as TextKey;
-    const w = 340, h = 196, x0 = Math.round(W / 2 - w / 2), y0 = 10;
+    const w = 340, h = 196, x0 = Math.round(W / 2 - w / 2), y0 = midY(10);
     this.panel(x0, y0, w, h);
     this.label(x0 + 12, y0 + 7, this.tr(titleKey), INK);
     const lines = wrap(this, text, w - 28);
     const visible = 13;
     this.scroll = Math.min(this.scroll, Math.max(0, lines.length - visible));
-    lines.slice(this.scroll, this.scroll + visible).forEach((l, i) => this.label(x0 + 14, y0 + 24 + i * 12, l, INK));
+    lines.slice(this.scroll, this.scroll + visible).forEach((l, i) => this.label(x0 + 14, y0 + 24 + i * LINE_H, l, INK));
     if (this.scroll + visible < lines.length) this.label(x0 + w - 14 - textWidth(this, '↓'), y0 + h - 14, '↓', 0x2d6b3b);
     if (this.pageKey === 'install' && app.platform.canInstall) {
       this.items = [{ icon: 'resume', label: () => this.tr('parent.installNow'), confirm: () => { void app.platform.install(); } }];
@@ -389,7 +488,7 @@ export class UIScene extends Phaser.Scene {
 
   private renderSetup() {
     const st = this.setupState;
-    const w = 300, h = 120, x0 = Math.round(W / 2 - w / 2), y0 = 48;
+    const w = 300, h = 120, x0 = Math.round(W / 2 - w / 2), y0 = midY(48);
     this.panel(x0, y0, w, h);
     this.label(x0 + 12, y0 + 7, this.tr('parent.setup'), INK);
     if (!st) return;
@@ -420,13 +519,12 @@ export class UIScene extends Phaser.Scene {
       this.slots[i].setFrame(frameAt('ui-slot', 'still', 0, 'D', v));
     }
     const attract = frogs.length === 0;
-    // Attract mode: logo + big "press any button" (GP-01); small prompt while slots are free.
+    // Attract mode: logo + "press any button" on a controller or the keyboard (GP-01), gone once the first frog joins (UI-02).
     this.logo.setVisible(attract);
-    this.pressAny.setVisible(frogs.length < 4);
-    this.pressAny.setFrame(frameAt('ui-press-any', 'pulse', calmTicks('ui-press-any', this.t, this.app.settings.reduceMotion), 'D'));
-    if (attract) this.pressAny.setPosition(W / 2, H / 2 + 6);
-    else this.pressAny.setPosition(W / 2 + 2 * 24 + 32, H - 18);
-    this.pressAny.setAlpha(attract ? 1 : 0.75);
+    for (const s of [this.pressAny, this.pressKeys]) {
+      const id = s.texture.key;
+      s.setVisible(attract && !(this.touch && s === this.pressKeys)).setFrame(frameAt(id, 'pulse', calmTicks(id, this.t, this.app.settings.reduceMotion), 'D'));
+    }
     this.full.setVisible(app.fullT > 0);
     // "Sound off" until a gesture unlocks audio (AU-06).
     const blocked = app.soundBlocked;
@@ -435,6 +533,7 @@ export class UIScene extends Phaser.Scene {
     (this.soundText.list[0] as Phaser.GameObjects.BitmapText).setText(txt);
     (this.soundText.list[1] as Phaser.GameObjects.BitmapText).setText(txt);
     this.hud.setVisible(app.screen === 'play' || app.screen === 'pause');
+    this.touch?.update(this.t);
   }
 
   update(_time: number, delta: number) {

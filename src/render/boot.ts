@@ -44,7 +44,7 @@ export class PreloadScene extends Phaser.Scene {
   preload() {
     this.cameras.main.setBackgroundColor('#1f2433');
     this.bar = this.add.graphics();
-    this.frog = this.add.sprite(96, 112, 'frog-p1', frameAt('frog-p1', 'hop', 0, 'S')).setOrigin(0.5, 18 / 24);
+    this.frog = this.add.sprite(0, 0, 'frog-p1', frameAt('frog-p1', 'hop', 0, 'S')).setOrigin(0.5, 18 / 24);
     for (const a of GAME_ASSETS) if (a.id !== 'frog-p1' && a.id !== 'letterbox') loadSheet(this, a.id, a.w, a.h);
     this.load.json('ui-controller-layout', `${BASE}ui-controller-layout.json`);
     this.load.on('progress', (p: number) => { this.loadP = p; });
@@ -64,12 +64,13 @@ export class PreloadScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     this.t += delta;
     const p = Math.min(1, (this.loadP + this.audioP) / 2);
-    const x0 = 96, x1 = 288;
+    // 192 px wide, in the middle of the picture.
+    const x0 = Math.round(this.scale.width / 2) - 96, x1 = x0 + 192, y0 = Math.round(this.scale.height / 2) + 12;
     this.bar.clear();
-    this.bar.fillStyle(0x3b4257).fillRect(x0, 120, x1 - x0, 4);
-    this.bar.fillStyle(0x74b84a).fillRect(x0, 120, (x1 - x0) * p, 4);
+    this.bar.fillStyle(0x3b4257).fillRect(x0, y0, x1 - x0, 4);
+    this.bar.fillStyle(0x74b84a).fillRect(x0, y0, (x1 - x0) * p, 4);
     const ticks = Math.floor(this.t / (1000 / 60));
-    this.frog.setPosition(Math.round(x0 + (x1 - x0) * p), 118);
+    this.frog.setPosition(Math.round(x0 + (x1 - x0) * p), y0 - 2);
     this.frog.setFrame(frameAt('frog-p1', 'hop', ticks % 12, 'S'));
     if (this.loadP >= 1 && this.audioP >= 1 && this.scene.isActive()) {
       this.scene.start('meadow');

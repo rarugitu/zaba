@@ -1,4 +1,4 @@
-/** Controller pictures, button prompts, keyboard and the "press any button" picture (Appendix B.6, AR-11). */
+/** Controller pictures, button prompts, keyboard keys and the "press any button" pictures (Appendix B.6, AR-11). */
 import { Pix, type Color } from '../lib/pixel.ts';
 import type { ExtraFile } from '../lib/types.ts';
 import { disc, inkEdge, oval, rrect, shade, stampC } from './ui-draw.ts';
@@ -358,6 +358,43 @@ export function pressAny(frame: number): Pix {
   if (lit) {
     // Little rays around the button cluster.
     const rays: [number, number, number, number][] = [[33, 3, 33, 5], [42, 9, 44, 7], [24, 9, 22, 7], [44, 15, 46, 15]];
+    for (const [ax, ay, bx, by] of rays) p.line(ax, ay, bx, by, 'yellow');
+  }
+  return p;
+}
+
+// ---------- ui-key, ui-press-keys ----------
+
+/** One keycap seen slightly from the front: a light top and a 2 px front edge. A pressed key is lit and sits lower. */
+export function keycap(w: number, h: number, pressed = false): Pix {
+  const p = new Pix(w, h);
+  const top = pressed ? 1 : 0, front = pressed ? 1 : 2;
+  rrect(p, 0, top, w, h - top, 2.5, 'ink');
+  rrect(p, 1, top + 1, w - 2, h - top - 2, 1.5, pressed ? 'orange' : 'stone-1');
+  rrect(p, 1, top + 1, w - 2, h - top - 2 - front, 1.5, pressed ? 'yellow' : 'stone-2');
+  rrect(p, 2, top + 1, w - 4, h - top - 3 - front, 1, pressed ? 'yellow' : 'white');
+  return p;
+}
+
+const ARROW: Record<'up' | 'down' | 'left' | 'right', string[]> = {
+  up: ['..#..', '.###.', '#####'],
+  down: ['#####', '.###.', '..#..'],
+  left: ['..#', '.##', '###', '.##', '..#'],
+  right: ['#..', '##.', '###', '##.', '#..'],
+};
+
+/** The arrow keys, all pressed on the pulse frame: "the keyboard works too" (UI-02). */
+export function pressKeys(frame: number): Pix {
+  const p = new Pix(48, 32);
+  const lit = frame === 1;
+  const keys: [keyof typeof ARROW, number, number][] = [['up', 17, 2], ['left', 4, 16], ['down', 17, 16], ['right', 30, 16]];
+  for (const [dir, x, y] of keys) {
+    p.blit(keycap(14, 15, lit), x, y);
+    stampC(p, ARROW[dir], x + 6.5, y + (lit ? 7 : 6), { '#': 'ink' });
+  }
+  if (lit) {
+    // Little rays, like on the controller.
+    const rays: [number, number, number, number][] = [[13, 8, 11, 6], [34, 8, 36, 6], [8, 13, 6, 11], [39, 13, 41, 11]];
     for (const [ax, ay, bx, by] of rays) p.line(ax, ay, bx, by, 'yellow');
   }
   return p;

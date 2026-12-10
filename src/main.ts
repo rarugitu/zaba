@@ -1,4 +1,4 @@
-/** Żaba entry point: creates the app and the Phaser game (384×216, crisp pixels, whole-number scaling). */
+/** Żaba entry point: creates the app and the Phaser game (384×216 or more, crisp pixels, whole-number scaling). */
 import Phaser from 'phaser';
 import { App } from './app/app.ts';
 import { BootScene, PreloadScene } from './render/boot.ts';
@@ -34,6 +34,7 @@ const game = new Phaser.Game({
   callbacks: {
     preBoot: (g) => { g.registry.set('app', app); },
     postBoot: (g) => {
+      app.platform.onResize = (w, h) => { app.resizeView(w, h); g.scale.resize(w, h); };
       app.platform.attach(g.canvas);
       app.platform.onVisibility = (hidden) => app.setHidden(hidden);
     },
