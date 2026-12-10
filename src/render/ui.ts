@@ -10,6 +10,7 @@ import { T, calmTicks } from '../sim/tuning.ts';
 import { FONT_KEY, textWidth, wrap } from './text.ts';
 import { frameAt, spec } from './sheets.ts';
 import type { Family } from '../input/profiles.ts';
+import { KEYBOARD_SCHEMES, isKeyboard, keyLabel } from '../input/input.ts';
 import { STANDARD_PROFILE, type Btn, type Profile } from '../input/profiles.ts';
 
 interface Item {
@@ -35,6 +36,7 @@ export class UIScene extends Phaser.Scene {
   private menu!: Phaser.GameObjects.Container;
   private slots: Phaser.GameObjects.Sprite[] = [];
   private pressAny!: Phaser.GameObjects.Sprite;
+  private pressKeys!: Phaser.GameObjects.Sprite;
   private logo!: Phaser.GameObjects.Sprite;
   private full!: Phaser.GameObjects.Sprite;
   private soundIcon!: Phaser.GameObjects.Sprite;
@@ -66,13 +68,14 @@ export class UIScene extends Phaser.Scene {
       this.hud.add(s);
     }
     this.pressAny = this.add.sprite(0, 0, 'ui-press-any', 0);
+    this.pressKeys = this.add.sprite(0, 0, 'ui-press-keys', 0);
     this.logo = this.add.sprite(0, 0, 'logo', 0);
     this.full = this.add.sprite(0, 0, 'ui-full', 0).setVisible(false);
     this.soundIcon = this.add.sprite(12, 12, 'ui-icon', frameAt('ui-icon', 'still', 0, 'D', 'sound-off'));
     this.soundText = this.add.container(24, 6);
     this.soundText.add(this.add.bitmapText(1, 1, FONT_KEY, '').setTint(INK));
     this.soundText.add(this.add.bitmapText(0, 0, FONT_KEY, '').setTint(WHITE));
-    this.hud.add([this.pressAny, this.logo, this.full, this.soundIcon, this.soundText]);
+    this.hud.add([this.pressAny, this.pressKeys, this.logo, this.full, this.soundIcon, this.soundText]);
 
     this.layoutHud();
     this.scale.on(Phaser.Scale.Events.RESIZE, () => {
@@ -93,6 +96,8 @@ export class UIScene extends Phaser.Scene {
     const cx = Math.round(W / 2);
     this.slots.forEach((s, i) => s.setPosition(cx + (i - 1.5) * 24, H - 9));
     this.logo.setPosition(cx, midY(40));
+    this.pressAny.setPosition(cx - 30, midY(114));
+    this.pressKeys.setPosition(cx + 30, midY(114));
     this.full.setPosition(cx, H - 30);
   }
 
@@ -302,34 +307,66 @@ export class UIScene extends Phaser.Scene {
     this.backButton();
   }
 
-  /** Controls picture (UI-06): the detected controller, with each action shown as a frog picture. */
+  /** A keycap with its name, centred on (cx, cy). */
+  private key(cx: number, cy: number, code: string) {
+    const name = keyLabel(code);
+    const tiny = name === ',' || name === '.'; // too small to read at the normal size
+    const tw = (textWidth(this, name) - 1) * (tiny ? 2 : 1);
+    const w = Math.max(14, tw + 8), x = Math.round(cx - w / 2), y = Math.round(cy - 7);
+    this.menu.add(this.add.nineslice(x, y, 'ui-key', 0, w, 15, 4, 4, 4, 5).setOrigin(0));
+    const b = this.label(x + Math.floor((w - tw) / 2), tiny ? y - 7 : y + 1, name, INK);
+    if (tiny) b.setScale(2);
+  }
+
+  /**
+   * Controls picture (UI-06): what every button and key does, side by side for a controller and for the two
+   * frogs on the keyboard (IN-05). Each action is a frog picture.
+   */
   private renderControls() {
     const app = this.app;
     const owner = app.menuOwner ? app.input.controllers.get(app.menuOwner) : undefined;
-    const fam: Family = owner?.family ?? 'generic';
+    // The controller in use; with a keyboard in charge, any connected one.
+    const pad = owner && !isKeyboard(owner.key) ? owner : [...app.input.controllers.values()].find((c) => !isKeyboard(c.key));
+    const fam: Family = pad?.family ?? 'generic';
     const prompt: 'ps' | 'xbox' | 'nintendo' | 'diamond' = fam === 'generic' ? 'diamond' : fam;
-    const w = 300, h = 150, x0 = Math.round(W / 2 - w / 2), y0 = midY(30);
+    const w = 340, h = 200, x0 = Math.round(W / 2 - w / 2), y0 = midY(8);
     this.panel(x0, y0, w, h);
-    this.label(x0 + 12, y0 + 7, this.tr('controls.title'), INK);
-    const pad = this.add.sprite(x0 + 70, y0 + 80, 'ui-controller', frameAt('ui-controller', 'still', 0, 'D', fam === 'generic' ? 'generic' : fam));
-    this.menu.add(pad);
+    this.label(x0 + 12, y0 + 8, this.tr('controls.title'), INK);
     const ownerFrog = app.menuOwner ? app.frogFor(app.menuOwner) : undefined;
     const frogTex = `frog-p${(ownerFrog?.player ?? 0) + 1}`;
-    const rows: [string, string, number, string][] = [
-      ['south', 'leap-air', 0, this.tr('action.leap')],
-      ['west', 'tongue', 2, this.tr('action.tongue')],
-      ['north', 'croak', 2, this.tr('action.croak')],
-      ['east', 'crouch', 1, this.tr('action.hide')],
-      ['start', 'idle', 0, this.tr('action.pause')],
+    const frogAnims = spec(frogTex).anims;
+    const padX = x0 + 144, keysX = [x0 + 220, x0 + 292];
+
+    this.menu.add(this.add.sprite(padX, y0 + 30, 'ui-controller', frameAt('ui-controller', 'still', 0, 'D', fam)));
+    const button = (name: string, x: number, y: number) => this.menu.add(this.add.sprite(x, y, 'ui-prompt', frameAt('ui-prompt', name, 0, 'D', prompt)));
+
+    const rows: { btn: Btn | 'move'; anim: string; frame: number; text: string }[] = [
+      { btn: 'move', anim: 'hop', frame: 1, text: this.tr('action.move') },
+      { btn: 'south', anim: 'leap-air', frame: 0, text: this.tr('action.leap') },
+      { btn: 'west', anim: 'tongue', frame: 2, text: this.tr('action.tongue') },
+      { btn: 'north', anim: 'croak', frame: 2, text: this.tr('action.croak') },
+      { btn: 'east', anim: 'crouch', frame: 1, text: this.tr('action.hide') },
+      { btn: 'start', anim: 'idle', frame: 0, text: this.tr('action.pause') },
     ];
-    rows.forEach(([btn, anim, frame, text], i) => {
-      const y = y0 + 34 + i * 22;
-      this.menu.add(this.add.sprite(x0 + 150, y, 'ui-prompt', frameAt('ui-prompt', btn, 0, 'D', prompt)));
-      const sp = spec(frogTex);
-      const a = sp.anims.find((x) => x.name === anim)!;
-      const fr = frameAt(frogTex, anim, Math.round((frame * a.ms * 60) / 1000), 'S');
-      this.menu.add(this.add.sprite(x0 + 176, y - 2, frogTex, fr));
-      this.label(x0 + 196, y - 5, text, INK);
+    rows.forEach(({ btn, anim, frame, text }, i) => {
+      const y = y0 + 64 + i * 23;
+      if (i > 0) this.menu.add(this.add.rectangle(x0 + 12, y - 12, w - 24, 1, 0xc98f5a, 0.5).setOrigin(0));
+      const ms = frogAnims.find((a) => a.name === anim)!.ms;
+      this.menu.add(this.add.sprite(x0 + 26, y - 2, frogTex, frameAt(frogTex, anim, Math.round((frame * ms * 60) / 1000), 'S')));
+      this.label(x0 + 44, y - 5, text, INK);
+      if (btn === 'move') { button('stick', padX - 7, y); button('dpad', padX + 7, y); } else button(btn, padX, y);
+      KEYBOARD_SCHEMES.forEach((s, k) => {
+        const x = keysX[k];
+        if (btn === 'move') {
+          // Like on the keyboard: up above left, down, right.
+          this.key(x, y - 15, s.move.up);
+          [s.move.left, s.move.down, s.move.right].forEach((code, j) => this.key(x + (j - 1) * 15, y, code));
+          return;
+        }
+        const code = btn === 'start' ? 'Escape' : s.buttons.find(([, b]) => b === btn)?.[0];
+        if (code) this.key(x, y, code);
+        else this.label(x - 2, y - 5, '–', 0x8a7f6a); // hiding is controller only
+      });
     });
     this.backButton();
   }
@@ -439,13 +476,12 @@ export class UIScene extends Phaser.Scene {
       this.slots[i].setFrame(frameAt('ui-slot', 'still', 0, 'D', v));
     }
     const attract = frogs.length === 0;
-    // Attract mode: logo + big "press any button" (GP-01); small prompt while slots are free.
+    // Attract mode: logo + "press any button" on a controller or the keyboard (GP-01), gone once the first frog joins (UI-02).
     this.logo.setVisible(attract);
-    this.pressAny.setVisible(frogs.length < 4);
-    this.pressAny.setFrame(frameAt('ui-press-any', 'pulse', calmTicks('ui-press-any', this.t, this.app.settings.reduceMotion), 'D'));
-    if (attract) this.pressAny.setPosition(Math.round(W / 2), midY(114));
-    else this.pressAny.setPosition(Math.round(W / 2) + 2 * 24 + 32, H - 18);
-    this.pressAny.setAlpha(attract ? 1 : 0.75);
+    for (const s of [this.pressAny, this.pressKeys]) {
+      const id = s.texture.key;
+      s.setVisible(attract).setFrame(frameAt(id, 'pulse', calmTicks(id, this.t, this.app.settings.reduceMotion), 'D'));
+    }
     this.full.setVisible(app.fullT > 0);
     // "Sound off" until a gesture unlocks audio (AU-06).
     const blocked = app.soundBlocked;

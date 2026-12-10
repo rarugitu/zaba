@@ -181,7 +181,7 @@ Join → explore (hop, leap, swim) → interact (catch bugs, croak, poke critter
 
 ### 5.2 General
 
-- **GP-01** (Must) The meadow is always running. With no players it shows ambient life and an animated "press any button" controller icon (attract mode).
+- **GP-01** (Must) The meadow is always running. With no players it shows ambient life and animated "press any button" pictures: a controller and the arrow keys (attract mode).
 - **GP-02** (Must) Nothing in the meadow has an end, a timer, a score or a way to fail.
 - **GP-03** (Must) Nothing has to be read to play. The game communicates through pictures, animation and sound.
 - **GP-04** (Must) Every mishap (stork, boing) is funny, lasts at most 5 s, and gives full control back.
@@ -561,11 +561,11 @@ Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Es
 Principles: pictures first, text only for parents, big targets. Every screen works fully with a controller (stick or D-pad to move, South to confirm, East to go back) and with a mouse.
 
 - **UI-01** (Must) **Loading:** a frog hops along a progress bar while assets load and sounds are generated. Later launches are ready within 2 s.
-- **UI-02** (Must) **Join prompt:** an animated controller with a pulsing button. Four empty lily-pad slots along the bottom fill with each joined frog's color.
+- **UI-02** (Must) **Join prompt:** an animated controller and arrow keys with pulsing buttons, shown until the first frog joins (by controller or keyboard) and again when every frog has gone home. Four empty lily-pad slots along the bottom fill with each joined frog's color.
 - **UI-03** (Must) **On screen during play:** only small badges in each player's color in a corner (playing or asleep). No numbers, no text.
 - **UI-04** (Must) **Pause** (Start / Options) shows big icon buttons: Resume (selected), Settings, Controls picture, Send my frog home, Parent corner. The player who paused controls the menu, and anyone's Start button resumes.
 - **UI-05** (Must) **Settings** (icons plus short labels): music volume, effects volume, language, frog bumping, stork visits, rumble, fullscreen, reset. Changes apply immediately and are remembered.
-- **UI-06** (Must) **Controls picture:** the detected controller with an icon on each button in use. No text needed.
+- **UI-06** (Must) **Controls picture:** a table with a frog picture per action (move, leap, tongue, croak, hide, pause) and what to press for it on the detected controller, on WASD and on the arrows (IN-05). Short labels help parents, but no reading is needed.
 - **UI-07** (Must) **Parent corner** (text in English and Polish):
   - connecting controllers (DualSense, 8BitDo, Xbox, Switch Pro, on macOS and Windows)
   - installing the app (for each browser)
@@ -949,6 +949,8 @@ The stork's attachment points are `beak` and `eye`. Its ground hitbox is an elli
 | `ui-slot` | 20×12 | lily-pad player slot: empty, P1–P4, asleep |
 | `ui-full` | 48×16 | "meadow is full": four frog heads |
 | `ui-press-any` | 48×32, 2 frames | controller with a pulsing button |
+| `ui-press-keys` | 48×32, 2 frames | arrow keys, pulsing in step with `ui-press-any` |
+| `ui-key` | 14×15, 9-slice (4 px corners, 5 px at the bottom) | blank keycap; the game writes the key's name on it |
 | `logo` | 96×40 | "Żaba"; the dot over the Ż is a little fly |
 
 ### B.7 App icons and store images

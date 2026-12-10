@@ -47,7 +47,7 @@ for (const m of modules) {
 /** Groups whose frames must keep a transparent 1px border, so nothing gets clipped (AG-05). */
 function needsBorder(spec: AssetSpec): boolean {
   if (spec.tile) return false;
-  if (spec.group === 'ui' && (spec.id === 'ui-panel' || spec.id === 'ui-focus')) return false;
+  if (spec.group === 'ui' && ['ui-panel', 'ui-focus', 'ui-key'].includes(spec.id)) return false;
   if (spec.group === 'shadow') return false;
   return spec.w >= 8 && spec.h >= 8;
 }

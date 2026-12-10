@@ -89,6 +89,39 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play');
   });
 
+  for (const how of ['controller', 'keyboard'] as const) {
+    test(`the controller and arrow keys pictures go away when the first frog joins by ${how}, and return when it leaves (UI-02)`, async ({ page }) => {
+      await boot(page);
+      const iconIs = (visible: boolean) => page.waitForFunction((v) => { const ui = (window as any).__zaba.game.scene.getScene('ui'); return ui.pressAny.visible === v && ui.pressKeys.visible === v; }, visible, { timeout: 5000 });
+      await iconIs(true);
+      if (how === 'controller') { await connect(page, 0); await tap(page, 0, B.south); } else await page.keyboard.press('ArrowLeft');
+      await page.waitForFunction(() => (window as any).__zaba.app.world.frogs[0]?.state === 'idle', undefined, { timeout: 5000 });
+      await iconIs(false);
+      await z(page, (zz) => zz.app.world.leave(zz.app.world.frogs[0].id));
+      await iconIs(true);
+    });
+  }
+
+  test('the controls picture shows the controller and both keyboard layouts (UI-06)', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('ArrowLeft');
+    await connect(page, 0);
+    await tap(page, 0, B.south);
+    await page.waitForFunction(() => (window as any).__zaba.app.world.frogs.length === 2);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'pause');
+    for (const key of ['ArrowRight', 'ArrowRight', 'Enter']) { await page.keyboard.press(key); await page.waitForTimeout(100); }
+    await page.waitForFunction(() => (window as any).__zaba.app.screen === 'controls');
+    await page.waitForTimeout(200);
+    const shown = await z(page, (zz) => {
+      const list = zz.game.scene.getScene('ui').menu.list;
+      return { text: list.filter((o: any) => o.type === 'BitmapText').map((o: any) => o.text), prompts: list.filter((o: any) => o.texture?.key === 'ui-prompt').length, keys: list.filter((o: any) => o.texture?.key === 'ui-key').length };
+    });
+    expect(shown.text).toEqual(expect.arrayContaining(['W', 'A', 'S', 'D', 'R', 'T', 'Y', '↑', '←', '↓', '→', ',', '.', '/', 'Esc']));
+    expect(shown.keys).toBe(16); // 4 + 3 + Esc for each layout
+    expect(shown.prompts).toBe(7); // stick, D-pad, 4 face buttons, Start
+  });
+
   test('two frogs play on one keyboard; Esc pauses, Enter resumes (D33, IN-05)', async ({ page }) => {
     await boot(page);
     // WASD + T (leap) joins one frog, arrows + . (leap) another.

@@ -198,6 +198,9 @@ export const ASSETS: AssetSpec[] = [
   { id: 'ui-slot', group: 'ui', w: 20, h: 12, anchor: [10, 6], variants: ['empty', 'p1', 'p2', 'p3', 'p4', 'asleep'], anims: [A('still', NONE, 1, 0)] },
   { id: 'ui-full', group: 'ui', w: 48, h: 16, anchor: [24, 8], anims: [A('still', NONE, 1, 0)] },
   { id: 'ui-press-any', group: 'ui', w: 48, h: 32, anchor: [24, 16], anims: [A('pulse', NONE, 2, 400, true)] },
+  { id: 'ui-press-keys', group: 'ui', w: 48, h: 32, anchor: [24, 16], anims: [A('pulse', NONE, 2, 400, true)] },
+  /** A blank keycap, 9-slice; the game writes the key's name on it. */
+  { id: 'ui-key', group: 'ui', w: 14, h: 15, anchor: [0, 0], anims: [A('still', NONE, 1, 0)] },
   { id: 'logo', group: 'ui', w: 96, h: 40, anchor: [48, 20], anims: [A('still', NONE, 1, 0)] },
   {
     id: 'ui-icon', group: 'icon', w: 16, h: 16, anchor: [8, 8],

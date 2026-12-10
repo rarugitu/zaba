@@ -146,7 +146,7 @@ export const ANIM = {
   slowdown: {
     'bug-fly': 4, 'bug-gnat': 4, butterfly: 2.5, dragonfly: 4, ladybug: 2,
     'tile-water': 3, 'tile-shore': 3, 'prop-tall-grass': 2.5, 'prop-reeds': 2.5, 'tree-canopy': 2,
-    'fx-me-ring': 1.5, 'fx-me-arrow': 1.5, 'ui-press-any': 1.5,
+    'fx-me-ring': 1.5, 'fx-me-arrow': 1.5, 'ui-press-any': 1.5, 'ui-press-keys': 1.5,
   } as Record<string, number>,
 };
 

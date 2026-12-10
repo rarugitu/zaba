@@ -70,6 +70,14 @@ export const KEYBOARD_SCHEMES: { key: string; id: string; move: { up: string; do
   },
 ];
 
+/** What's printed on a key (US layout), from its physical position (KeyboardEvent.code). */
+export function keyLabel(code: string): string {
+  const named: Record<string, string> = {
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Slash: '/', Escape: 'Esc',
+  };
+  return named[code] ?? code.replace(/^Key/, '');
+}
+
 /** Keys the game uses, so the browser doesn't also scroll the page or open Firefox's quick find. */
 const GAME_KEYS = new Set(['Space', 'Tab', ...KEYBOARD_SCHEMES.flatMap((s) => [...Object.values(s.move), ...s.buttons.map(([k]) => k)])]);
 
