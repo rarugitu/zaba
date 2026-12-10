@@ -176,3 +176,15 @@ describe('AudioEngine', () => {
     engine.setMusic(null);
   });
 });
+
+describe('iPad Silent Mode (AU-06)', () => {
+  it('asks to play like a media app before the sound starts', async () => {
+    const nav = globalThis.navigator as unknown as { audioSession?: { type: string } };
+    const session = { type: 'auto' };
+    Object.defineProperty(nav, 'audioSession', { value: session, configurable: true });
+    try {
+      void new AudioEngine().init();
+      expect(session.type).toBe('playback');
+    } finally { delete nav.audioSession; }
+  });
+});

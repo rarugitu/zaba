@@ -3,6 +3,7 @@
  * Screen Wake Lock (PW-08), fullscreen (UI-09), install prompt (UI-11), visibility (IN-10).
  */
 import { T } from '../sim/tuning.ts';
+import { isIPad } from '../input/touch.ts';
 
 export interface View {
   /** Physical pixels per game pixel. */
@@ -31,6 +32,8 @@ export function computeScale(cssW: number, cssH: number, dpr: number): View {
 
 export class Platform {
   scale = 1;
+  /** Show the on-screen controls (IN-16): only on an iPad, or anywhere with /?touch for trying them out. */
+  readonly touchControls = typeof navigator !== 'undefined' && (isIPad(navigator) || new URLSearchParams(location.search).has('touch'));
   /** Current picture size in game pixels. */
   viewW: number = T.viewW;
   viewH: number = T.viewH;
@@ -63,6 +66,9 @@ export class Platform {
       this.cursorTimer = window.setTimeout(() => document.body.classList.add('no-cursor'), 2000);
     });
     document.body.classList.add('no-cursor');
+    // A long press on an iPad opens system popups (copy, translate, look up) in spite of user-select: none.
+    // Cancelling the touch stops them, and double-tap zoom; the game itself reads pointer events (IN-16).
+    for (const t of ['touchstart', 'selectstart', 'contextmenu']) canvas.addEventListener(t, (e) => e.preventDefault(), { passive: false });
     document.addEventListener('visibilitychange', () => {
       this.onVisibility?.(document.hidden);
       if (!document.hidden && this.wantWake) void this.acquireWake();

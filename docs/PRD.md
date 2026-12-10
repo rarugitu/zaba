@@ -102,6 +102,7 @@ Use these to settle design arguments. When a feature conflicts with a pillar, th
 | D35 | Map format | Text layout in v1.0; a map editor is a v1.1 candidate (§6.5) (was A12) | 2026-12-07 |
 | D36 | Sound generation | In the browser while loading; build-time files only as a fallback, decided in M1 (was A13) | 2026-12-07 |
 | D37 | Filling the screen | No border around the game: the meadow itself grows to fill the window (WD-07) | 2026-12-10 |
+| D38 | iPad | On an iPad one player can play with on-screen controls, next to friends with controllers (IN-16). No other device gets them. | 2026-12-10 |
 
 ---
 
@@ -121,7 +122,7 @@ Use these to settle design arguments. When a feature conflicts with a pillar, th
 
 - Online or remote multiplayer, accounts, leaderboards.
 - Scores, winners or timers in the meadow. Mini-games may get gentle versions later.
-- Phones, tablets, touch controls, using a phone as a controller. Tablets with Bluetooth controllers are planned after v1.0 (D31).
+- Phones, tablets other than the iPad (D38), using a phone as a controller. Tablets with Bluetooth controllers are planned after v1.0 (D31).
 - Day/night cycle and weather (deferred, see §17).
 - More than one map; scrolling worlds.
 - Monetization (ads, purchases) and analytics.
@@ -521,6 +522,14 @@ Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Es
 
 ### 8.4 Rumble and lights
 
+- **IN-16** (Must) **On-screen controls on an iPad** (D38), and only there. They act like one more controller, so up to three friends can join with controllers.
+  - **Left thumb:** a direction wheel, a circle cut into four quarters with an arrow in each. The pressed quarter lights up. Near the line between two quarters both light up and the frog goes diagonally; two fingers on two quarters do the same. Sliding changes direction without lifting the thumb.
+  - **Right thumb:** four round buttons in the same places as on a controller, each showing its action: leap, tongue, croak, hide. Top right: pause.
+  - On the title screen a touch anywhere starts the game.
+  - A control turns see-through while a frog is under it. All of them are fainter when only controllers are playing, and hidden in menus.
+  - Menus work by touch: a tap picks, the left half of `< 5/10 >` turns a value down, and long pages scroll with a finger.
+  - Holding a finger down never opens system popups (copy, translate, look up), and double taps don't zoom.
+  - `/?touch` shows the controls on any device, for testing.
 - **IN-14** (Should) Short, soft rumble where the browser supports it: leap landing, catching a bug (tiny), boing, mushroom bounce, stork pickup. A setting turns it off. Support depends on the browser and the controller (Appendix A). The DualSense probably won't rumble in Chrome through the standard API.
 - **IN-15** (Later) DualSense light bar and player lights in the frog's color, and DualSense rumble, via WebHID. This works in Chrome/Edge only and needs a one-time permission dialog operated with a mouse. It needs a spike first: over Bluetooth, sending commands to the controller changes how it reports input.
 
@@ -539,6 +548,7 @@ Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Es
   - **Chrome/Edge:** a controller button press counts once the game has read it, so sound starts on the first press. Apps installed from Chrome may play sound right away.
   - **Firefox:** controller presses don't count. Sound starts on the first click or key press.
   - **Safari:** a controller counts only at the moment it connects. Otherwise it takes a click or key press.
+  - **iPad:** a touch counts. The game asks Safari to treat it like a media app (`navigator.audioSession`), because Silent Mode would otherwise mute it.
   - While sound is still blocked, a small "sound off" icon is shown so a parent can click or press a key. Play never waits for sound.
 - **AU-07** (Should) Music fades down and sound effects stop while the game is paused or hidden.
 
@@ -591,7 +601,8 @@ Principles: pictures first, text only for parents, big targets. Every screen wor
 | Secondary | Firefox (current) | macOS | Owner | No install on macOS. Sound needs a click or key. No rumble. |
 | Expected | Chrome, Edge, Firefox | Windows | Not before v1.0 (D22) | Should behave as on macOS. Reported issues get fixed after launch. |
 | Best effort | Chrome | ChromeOS, Linux | — | Chromebooks are common family laptops |
-| Not supported in v1.0 | Phone, tablet, TV and in-app browsers (tablets with Bluetooth controllers come after v1.0, D31) | | | |
+| Expected | Safari | iPadOS | Owner | On-screen controls (IN-16). Best added to the Home Screen. |
+| Not supported in v1.0 | Phone, tablet, TV and in-app browsers (other tablets with Bluetooth controllers come after v1.0, D31) | | | |
 
 "Primary" blocks the release. "Secondary" means fully playable, with small gaps in features.
 
@@ -950,6 +961,8 @@ The stork's attachment points are `beak` and `eye`. Its ground hitbox is an elli
 | `ui-full` | 48×16 | "meadow is full": four frog heads |
 | `ui-press-any` | 48×32, 2 frames | controller with a pulsing button |
 | `ui-press-keys` | 48×32, 2 frames | arrow keys, pulsing in step with `ui-press-any` |
+| `ui-touch-wheel` | 66×66, 9 variants | direction wheel for the iPad: no quarter lit, one of four, or two neighbours |
+| `ui-touch-button` / `ui-touch-pause` | 32×32 (up, pressed) / 24×24 | round on-screen buttons for the iPad; the game adds the frog pictures |
 | `ui-key` | 14×15, 9-slice (4 px corners, 5 px at the bottom) | blank keycap; the game writes the key's name on it |
 | `logo` | 96×40 | "Żaba"; the dot over the Ż is a little fly |
 

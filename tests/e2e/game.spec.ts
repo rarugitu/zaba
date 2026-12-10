@@ -201,6 +201,11 @@ test.describe('Żaba in the browser', () => {
     await page.waitForFunction(() => (window as any).__zaba.app.screen === 'play', undefined, { timeout: 5000 });
   });
 
+  test('no on-screen controls on a computer (IN-16)', async ({ page }) => {
+    await boot(page);
+    expect(await z(page, (zz) => zz.game.scene.getScene('ui').touch)).toBeNull();
+  });
+
   test('loads nothing from other sites (PR-01)', async ({ page }) => {
     const foreign: string[] = [];
     page.on('request', (r) => { const u = new URL(r.url()); if (!['localhost', '127.0.0.1'].includes(u.hostname) && u.protocol.startsWith('http')) foreign.push(r.url()); });

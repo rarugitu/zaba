@@ -8,6 +8,7 @@ import type { FrameCtx, GeneratorModule } from '../lib/types.ts';
 import { frogHead, oval, PLAYER_RAMP, rrDist, shade } from './ui-draw.ts';
 import { buildFont } from './ui-font.ts';
 import { controller, controllerLayoutFile, keyboard, keycap, pressAny, pressKeys, prompt } from './ui-gamepad.ts';
+import { touchButton, touchPause, touchWheel } from './ui-touch.ts';
 import { icon } from './ui-icons.ts';
 import { logo } from './ui-logo.ts';
 import { appIcons } from './ui-appicon.ts';
@@ -105,6 +106,9 @@ export const module: GeneratorModule = {
     'ui-press-any': (ctx) => pressAny(ctx.frame),
     'ui-press-keys': (ctx) => pressKeys(ctx.frame),
     'ui-key': () => keycap(14, 15),
+    'ui-touch-wheel': (ctx) => touchWheel(ctx.variant ?? 'none'),
+    'ui-touch-button': (ctx) => touchButton(ctx.variant ?? 'up'),
+    'ui-touch-pause': () => touchPause(),
     logo,
     'ui-icon': (ctx) => icon(ctx.variant ?? 'resume'),
   },

@@ -10,7 +10,8 @@ import { T, calmTicks } from '../sim/tuning.ts';
 import { FONT_KEY, textWidth, wrap } from './text.ts';
 import { frameAt, spec } from './sheets.ts';
 import type { Family } from '../input/profiles.ts';
-import { KEYBOARD_SCHEMES, isKeyboard, keyLabel } from '../input/input.ts';
+import { KEYBOARD_SCHEMES, keyLabel } from '../input/input.ts';
+import { TouchControls } from './touch.ts';
 import { STANDARD_PROFILE, type Btn, type Profile } from '../input/profiles.ts';
 
 interface Item {
@@ -22,7 +23,8 @@ interface Item {
   right?: () => void;
 }
 
-interface Hit { x: number; y: number; w: number; h: number; index: number }
+/** `split`: clicks left of this x turn the value down, the others turn it up. */
+interface Hit { x: number; y: number; w: number; h: number; index: number; split?: number }
 
 /** Picture size in game pixels; changes with the window (WD-07). Everything is placed from the middle or an edge. */
 let W: number = T.viewW, H: number = T.viewH;
@@ -30,6 +32,8 @@ let W: number = T.viewW, H: number = T.viewH;
 const midY = (y: number) => Math.round(H / 2 - T.viewH / 2) + y;
 const INK = 0x1f2433;
 const WHITE = 0xfbf7ef;
+/** Line height on the Parent corner pages. */
+const LINE_H = 12;
 
 export class UIScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Container;
@@ -37,6 +41,10 @@ export class UIScene extends Phaser.Scene {
   private slots: Phaser.GameObjects.Sprite[] = [];
   private pressAny!: Phaser.GameObjects.Sprite;
   private pressKeys!: Phaser.GameObjects.Sprite;
+  /** On-screen controls, only on an iPad (IN-16). */
+  private touch: TouchControls | null = null;
+  /** A finger on a menu: where it went down, and whether it has scrolled since. */
+  private finger: { id: number; y: number; scroll: number; moved: boolean } | null = null;
   private logo!: Phaser.GameObjects.Sprite;
   private full!: Phaser.GameObjects.Sprite;
   private soundIcon!: Phaser.GameObjects.Sprite;
@@ -77,17 +85,22 @@ export class UIScene extends Phaser.Scene {
     this.soundText.add(this.add.bitmapText(0, 0, FONT_KEY, '').setTint(WHITE));
     this.hud.add([this.pressAny, this.pressKeys, this.logo, this.full, this.soundIcon, this.soundText]);
 
+    if (this.app.platform.touchControls) this.touch = new TouchControls(this, this.app);
     this.layoutHud();
     this.scale.on(Phaser.Scale.Events.RESIZE, () => {
       W = this.scale.width; H = this.scale.height;
       this.layoutHud();
+      this.touch?.resize();
       this.dirty = true;
     });
 
     // Mouse (IN-06): hover focuses, click confirms; clicking anywhere also counts as a gesture for sound (AU-06).
     const canvas = this.game.canvas;
-    canvas.addEventListener('pointerdown', (e) => this.onPointer(e, true));
-    canvas.addEventListener('pointermove', (e) => this.onPointer(e, false));
+    // A finger clicks when it lifts: browsers only allow fullscreen then, and until then it may still scroll a page.
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') this.onPointer(e, true); else this.fingerDown(e); });
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.onPointer(e, false); else this.fingerMove(e); });
+    canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') this.fingerUp(e); });
+    canvas.addEventListener('pointercancel', () => { this.finger = null; });
     canvas.addEventListener('wheel', (e) => { if (this.app.screen === 'parent-page') { this.scroll = Math.max(0, this.scroll + Math.sign(e.deltaY)); this.dirty = true; } }, { passive: true });
   }
 
@@ -96,12 +109,37 @@ export class UIScene extends Phaser.Scene {
     const cx = Math.round(W / 2);
     this.slots.forEach((s, i) => s.setPosition(cx + (i - 1.5) * 24, H - 9));
     this.logo.setPosition(cx, midY(40));
-    this.pressAny.setPosition(cx - 30, midY(114));
+    // On an iPad the on-screen controls stand in for the keys.
+    this.pressAny.setPosition(this.touch ? cx : cx - 30, midY(114));
     this.pressKeys.setPosition(cx + 30, midY(114));
     this.full.setPosition(cx, H - 30);
   }
 
   // ------------------------------------------------------------------ input
+
+  private fingerDown(e: PointerEvent) {
+    const p = this.app.platform.toGame(e);
+    if (!p || this.app.screen === 'play' || this.finger) return;
+    this.finger = { id: e.pointerId, y: p.y, scroll: this.scroll, moved: false };
+    this.onPointer(e, false);
+  }
+
+  private fingerMove(e: PointerEvent) {
+    const f = this.finger, p = this.app.platform.toGame(e);
+    if (!f || !p || f.id !== e.pointerId) return;
+    if (Math.abs(p.y - f.y) > 6) f.moved = true;
+    if (!f.moved || this.app.screen !== 'parent-page') return;
+    const scroll = Math.max(0, f.scroll + Math.round((f.y - p.y) / LINE_H));
+    if (scroll !== this.scroll) { this.scroll = scroll; this.dirty = true; }
+  }
+
+  private fingerUp(e: PointerEvent) {
+    this.app.gesture();
+    const f = this.finger;
+    if (!f || f.id !== e.pointerId) return; // e.g. the finger that just pressed pause
+    this.finger = null;
+    if (!f.moved) this.onPointer(e, true);
+  }
 
   private onPointer(e: PointerEvent, click: boolean) {
     const app = this.app;
@@ -116,7 +154,10 @@ export class UIScene extends Phaser.Scene {
     if (click) {
       const it = this.items[hit.index];
       if (it?.confirm) { it.confirm(); app.play('ui-confirm'); }
-      else if (it?.right) { it.right(); app.play('ui-move'); }
+      else if (it?.right) {
+        if (it.left && hit.split !== undefined && p.x < hit.split && p.x > hit.split - 40) it.left(); else it.right();
+        app.play('ui-move');
+      }
       this.dirty = true;
     }
   }
@@ -297,12 +338,14 @@ export class UIScene extends Phaser.Scene {
       if (i === this.focus) this.focusFrame(x0 + 4, y - 3, w - 8, rowH + 2);
       this.icon(x0 + 16, y + 6, it.icon);
       this.label(x0 + 28, y + 2, it.label(), INK);
+      let split: number | undefined;
       if (it.value) {
         const v = it.value();
         const arrows = it.left ? `‹ ${v} ›`.replace('‹', '<').replace('›', '>') : v;
         this.label(x0 + w - 12 - textWidth(this, arrows), y + 2, arrows, 0x2d6b3b);
+        split = x0 + w - 12 - textWidth(this, arrows) / 2;
       }
-      this.hits.push({ x: x0 + 4, y: y - 2, w: w - 8, h: rowH, index: i });
+      this.hits.push({ x: x0 + 4, y: y - 2, w: w - 8, h: rowH, index: i, split });
     });
     this.backButton();
   }
@@ -325,8 +368,8 @@ export class UIScene extends Phaser.Scene {
   private renderControls() {
     const app = this.app;
     const owner = app.menuOwner ? app.input.controllers.get(app.menuOwner) : undefined;
-    // The controller in use; with a keyboard in charge, any connected one.
-    const pad = owner && !isKeyboard(owner.key) ? owner : [...app.input.controllers.values()].find((c) => !isKeyboard(c.key));
+    // The controller in use; with a keyboard or the touch screen in charge, any connected one.
+    const pad = owner?.pad ? owner : [...app.input.controllers.values()].find((c) => c.pad);
     const fam: Family = pad?.family ?? 'generic';
     const prompt: 'ps' | 'xbox' | 'nintendo' | 'diamond' = fam === 'generic' ? 'diamond' : fam;
     const w = 340, h = 200, x0 = Math.round(W / 2 - w / 2), y0 = midY(8);
@@ -381,7 +424,7 @@ export class UIScene extends Phaser.Scene {
     const lines = wrap(this, text, w - 28);
     const visible = 13;
     this.scroll = Math.min(this.scroll, Math.max(0, lines.length - visible));
-    lines.slice(this.scroll, this.scroll + visible).forEach((l, i) => this.label(x0 + 14, y0 + 24 + i * 12, l, INK));
+    lines.slice(this.scroll, this.scroll + visible).forEach((l, i) => this.label(x0 + 14, y0 + 24 + i * LINE_H, l, INK));
     if (this.scroll + visible < lines.length) this.label(x0 + w - 14 - textWidth(this, '↓'), y0 + h - 14, '↓', 0x2d6b3b);
     if (this.pageKey === 'install' && app.platform.canInstall) {
       this.items = [{ icon: 'resume', label: () => this.tr('parent.installNow'), confirm: () => { void app.platform.install(); } }];
@@ -480,7 +523,7 @@ export class UIScene extends Phaser.Scene {
     this.logo.setVisible(attract);
     for (const s of [this.pressAny, this.pressKeys]) {
       const id = s.texture.key;
-      s.setVisible(attract).setFrame(frameAt(id, 'pulse', calmTicks(id, this.t, this.app.settings.reduceMotion), 'D'));
+      s.setVisible(attract && !(this.touch && s === this.pressKeys)).setFrame(frameAt(id, 'pulse', calmTicks(id, this.t, this.app.settings.reduceMotion), 'D'));
     }
     this.full.setVisible(app.fullT > 0);
     // "Sound off" until a gesture unlocks audio (AU-06).
@@ -490,6 +533,7 @@ export class UIScene extends Phaser.Scene {
     (this.soundText.list[0] as Phaser.GameObjects.BitmapText).setText(txt);
     (this.soundText.list[1] as Phaser.GameObjects.BitmapText).setText(txt);
     this.hud.setVisible(app.screen === 'play' || app.screen === 'pause');
+    this.touch?.update(this.t);
   }
 
   update(_time: number, delta: number) {
