@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIPad, touchLayout, touchTarget, wheelDirs } from '../../src/input/touch.ts';
+import { isIPad, isTablet, touchLayout, touchTarget, wheelDirs } from '../../src/input/touch.ts';
 import { InputManager, TOUCH_KEY } from '../../src/input/input.ts';
 
 const manager = () => new InputManager({ savedProfiles: () => ({}), getGamepads: () => [] });
@@ -12,6 +12,23 @@ describe('on-screen controls (IN-16)', () => {
     expect(isIPad({ userAgent: mac, maxTouchPoints: 0 })).toBe(false);
     expect(isIPad({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140', maxTouchPoints: 10 })).toBe(false);
     expect(isIPad({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 })).toBe(false);
+  });
+
+  it('Android tablets get them too, phones and touch laptops do not (D38)', () => {
+    const tab = 'Mozilla/5.0 (Linux; Android 15; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+    const desktopSite = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+    const phone = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36';
+    const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142';
+    const env = (userAgent: string, fingerFirst: boolean, screenW: number, screenH: number) => ({ userAgent, maxTouchPoints: 10, fingerFirst, screenW, screenH });
+    expect(isTablet(env(tab, true, 1280, 800))).toBe(true); // Galaxy Tab S9 in landscape
+    expect(isTablet(env(tab, true, 800, 1280))).toBe(true); // ... and held upright
+    expect(isTablet(env(desktopSite, true, 1280, 800))).toBe(true); // Chrome asking for desktop sites
+    expect(isTablet(env('Mozilla/5.0 (Android 15; Tablet; rv:140.0) Gecko/140.0 Firefox/140.0', true, 1280, 800))).toBe(true);
+    expect(isTablet(env(tab, true, 960, 600))).toBe(true); // small 8" tablet, right at the line
+    expect(isTablet(env(phone, true, 915, 412))).toBe(false); // phone in landscape
+    expect(isTablet(env(win, false, 1440, 960))).toBe(false); // laptop with a touch screen
+    expect(isTablet({ ...env(desktopSite, true, 1280, 800), maxTouchPoints: 0 })).toBe(false);
+    expect(isTablet(env('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', false, 1180, 820))).toBe(true); // iPad, whatever it reports
   });
 
   it('fits on the smallest picture, clear of the player slots, with nothing overlapping', () => {

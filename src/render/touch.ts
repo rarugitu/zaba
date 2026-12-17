@@ -1,5 +1,5 @@
 /**
- * Draws the on-screen controls for the iPad and turns fingers into presses (D38, IN-16).
+ * Draws the on-screen controls for tablets and turns fingers into presses (D38, IN-16).
  * A direction wheel for the left thumb, four buttons with frog pictures for the right one, and pause.
  */
 import Phaser from 'phaser';

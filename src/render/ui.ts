@@ -41,7 +41,7 @@ export class UIScene extends Phaser.Scene {
   private slots: Phaser.GameObjects.Sprite[] = [];
   private pressAny!: Phaser.GameObjects.Sprite;
   private pressKeys!: Phaser.GameObjects.Sprite;
-  /** On-screen controls, only on an iPad (IN-16). */
+  /** On-screen controls, only on a tablet (IN-16). */
   private touch: TouchControls | null = null;
   /** A finger on a menu: where it went down, and whether it has scrolled since. */
   private finger: { id: number; y: number; scroll: number; moved: boolean } | null = null;
@@ -109,7 +109,7 @@ export class UIScene extends Phaser.Scene {
     const cx = Math.round(W / 2);
     this.slots.forEach((s, i) => s.setPosition(cx + (i - 1.5) * 24, H - 9));
     this.logo.setPosition(cx, midY(40));
-    // On an iPad the on-screen controls stand in for the keys.
+    // On a tablet the on-screen controls stand in for the keys.
     this.pressAny.setPosition(this.touch ? cx : cx - 30, midY(114));
     this.pressKeys.setPosition(cx + 30, midY(114));
     this.full.setPosition(cx, H - 30);
