@@ -31,6 +31,23 @@ describe('on-screen controls (IN-16)', () => {
     expect(isTablet(env('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', false, 1180, 820))).toBe(true); // iPad, whatever it reports
   });
 
+  it('no phone gets them, whatever it calls itself (§3.2)', () => {
+    const env = (userAgent: string, screenW: number, screenH: number) => ({ userAgent, maxTouchPoints: 5, fingerFirst: true, screenW, screenH });
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
+    const androidPhone = 'Mozilla/5.0 (Linux; Android 15; SM-S938B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36';
+    const desktopSite = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+    for (const [w, h] of [[375, 667], [390, 844], [440, 956]]) { // iPhone SE, 16, 16 Pro Max
+      expect(isTablet(env(iphone, w, h))).toBe(false);
+      expect(isTablet(env(iphone, h, w))).toBe(false); // turned sideways
+      expect(isTablet(env(mac, w, h))).toBe(false); // Safari's "Request Desktop Website"
+    }
+    for (const [w, h] of [[360, 780], [412, 915], [480, 1067]]) { // small, typical and largest Android phones
+      expect(isTablet(env(androidPhone, w, h))).toBe(false);
+      expect(isTablet(env(desktopSite, h, w))).toBe(false); // Chrome's "Desktop site", sideways
+    }
+  });
+
   it('fits on the smallest picture, clear of the player slots, with nothing overlapping', () => {
     const l = touchLayout(384, 216);
     const all = [l.wheel, l.pause, ...l.buttons];

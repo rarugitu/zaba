@@ -32,8 +32,10 @@ export const TABLET_MIN_SIDE = 600;
  * Laptops with touch screens don't count (their main pointer is the trackpad), and neither do phones.
  */
 export function isTablet(env: TabletEnv): boolean {
-  if (isIPad(env)) return true;
-  return env.fingerFirst && (env.maxTouchPoints ?? 0) > 0 && Math.min(env.screenW, env.screenH) >= TABLET_MIN_SIDE;
+  // Size first, for every device: an iPhone asking for the desktop site says it is a Mac with a touch screen,
+  // just like an iPad does (isIPad), and only the screen tells them apart.
+  if (Math.min(env.screenW, env.screenH) < TABLET_MIN_SIDE || (env.maxTouchPoints ?? 0) === 0) return false;
+  return isIPad(env) || env.fingerFirst;
 }
 
 /** The current browser, for `isTablet`. */

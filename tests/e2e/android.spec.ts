@@ -53,3 +53,20 @@ test.describe('Android phone', () => {
     expect(await hasControls(page)).toBe(false);
   });
 });
+
+// Not Android, but the same promise: an iPhone never gets the controls, even when Safari asks for the desktop site
+// and says it is a Mac with a touch screen, like an iPad does.
+const iphone = { viewport: { width: 844, height: 340 }, screen: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
+for (const [name, userAgent] of [
+  ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'],
+  ['iPhone asking for the desktop site', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'],
+]) {
+  test.describe(name, () => {
+    test.use({ ...iphone, userAgent });
+
+    test('gets no on-screen controls: phones are out of scope (§3.2)', async ({ page }) => {
+      await boot(page);
+      expect(await hasControls(page)).toBe(false);
+    });
+  });
+}
