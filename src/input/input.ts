@@ -83,7 +83,7 @@ export function keyLabel(code: string): string {
 const GAME_KEYS = new Set(['Space', 'Tab', ...KEYBOARD_SCHEMES.flatMap((s) => [...Object.values(s.move), ...s.buttons.map(([k]) => k)])]);
 
 export const isKeyboard = (key: string) => key.startsWith('keyboard:');
-/** The on-screen controls on an iPad (IN-16), as one more controller. */
+/** The on-screen controls on a tablet (IN-16), as one more controller. */
 export const TOUCH_KEY = 'touch';
 
 export interface InputOptions {

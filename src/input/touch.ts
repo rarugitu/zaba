@@ -1,5 +1,5 @@
 /**
- * On-screen controls for the iPad (D38, IN-16): where they are and what a finger on them means.
+ * On-screen controls for tablets, iPad and Android (D38, IN-16): where they are and what a finger on them means.
  * No drawing here (see src/render/touch.ts); everything is in picture pixels.
  */
 import type { Btn } from './profiles.ts';
@@ -10,6 +10,41 @@ export type TouchBtn = 'south' | 'west' | 'north' | 'east';
 /** iPadOS Safari says it is a Mac; only the touch screen gives it away (Macs have none). */
 export function isIPad(nav: { userAgent: string; maxTouchPoints?: number }): boolean {
   return /iPad/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1);
+}
+
+/** What `isTablet` looks at; the game passes the real browser in `tabletEnv`. */
+export interface TabletEnv {
+  userAgent: string;
+  maxTouchPoints?: number;
+  /** The main pointer is a finger and nothing hovers: `(pointer: coarse) and (hover: none)`. */
+  fingerFirst: boolean;
+  /** The screen's size in CSS pixels (the whole screen, not the window, so split screen doesn't change it). */
+  screenW: number;
+  screenH: number;
+}
+
+/** Android calls a device a tablet from a shorter side of 600 dp; phones (out of scope, §3.2) are narrower. */
+export const TABLET_MIN_SIDE = 600;
+
+/**
+ * A tablet held by fingers: an iPad, an Android tablet, or another touch-first device with a tablet-sized screen.
+ * Not the brand in the user agent: Chrome on large Android tablets asks for desktop sites and says "Linux x86_64".
+ * Laptops with touch screens don't count (their main pointer is the trackpad), and neither do phones.
+ */
+export function isTablet(env: TabletEnv): boolean {
+  // Size first, for every device: an iPhone asking for the desktop site says it is a Mac with a touch screen,
+  // just like an iPad does (isIPad), and only the screen tells them apart.
+  if (Math.min(env.screenW, env.screenH) < TABLET_MIN_SIDE || (env.maxTouchPoints ?? 0) === 0) return false;
+  return isIPad(env) || env.fingerFirst;
+}
+
+/** The current browser, for `isTablet`. */
+export function tabletEnv(): TabletEnv {
+  return {
+    userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints,
+    fingerFirst: typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches,
+    screenW: screen.width, screenH: screen.height,
+  };
 }
 
 export interface TouchLayout {

@@ -1,11 +1,13 @@
 # Żaba: Product Requirements Document
 
-**Version:** 0.5, draft for review · **Date:** 2026-12-07
+**Version:** 0.6, draft for review · **Date:** 2026-12-17
 **Status:** Draft. No implementation until this PRD is approved.
 
 > *Żaba* is Polish for "frog". The name is written **Żaba** on screen and in the app, and plain **zaba** in web addresses, file names and code (D11).
 
 **Contents:** 1 Summary · 2 Vision and decisions · 3 Goals · 4 Audience · 5 Gameplay · 6 World · 7 Art · 8 Controls · 9 Audio · 10 UI · 11 Platform and PWA · 12 Performance · 13 Accessibility · 14 Privacy and legal · 15 Localization · 16 Technical direction · 17 Milestones · 18 Test plan · 19 Risks · 20 Assumptions · 21 Open questions · Appendix A Research notes · B Asset specification · C Sound and music · D Glossary · E Palette
+
+**Changes in v0.6 (2026-12-17):** changed: Android tablets get the on-screen controls too, like the iPad (D38, IN-16, §11.1). Phones still don't.
 
 **Changes in v0.5 (2026-12-07):** changed: two frogs can play on one keyboard on desktops, in the released game too (D33, IN-05, §8.3). Hovering dragonflies bob more slowly (CR-03).
 
@@ -102,7 +104,7 @@ Use these to settle design arguments. When a feature conflicts with a pillar, th
 | D35 | Map format | Text layout in v1.0; a map editor is a v1.1 candidate (§6.5) (was A12) | 2026-12-07 |
 | D36 | Sound generation | In the browser while loading; build-time files only as a fallback, decided in M1 (was A13) | 2026-12-07 |
 | D37 | Filling the screen | No border around the game: the meadow itself grows to fill the window (WD-07) | 2026-12-10 |
-| D38 | iPad | On an iPad one player can play with on-screen controls, next to friends with controllers (IN-16). No other device gets them. | 2026-12-10 |
+| D38 | Tablets | On an iPad or an Android tablet one player can play with on-screen controls, next to friends with controllers (IN-16). A tablet is a device whose main pointer is a finger and whose screen is at least 600 CSS px on its shorter side; phones and laptops with touch screens don't get them. (changed: iPad only at first) | 2026-12-17 |
 
 ---
 
@@ -122,7 +124,7 @@ Use these to settle design arguments. When a feature conflicts with a pillar, th
 
 - Online or remote multiplayer, accounts, leaderboards.
 - Scores, winners or timers in the meadow. Mini-games may get gentle versions later.
-- Phones, tablets other than the iPad (D38), using a phone as a controller. Tablets with Bluetooth controllers are planned after v1.0 (D31).
+- Phones (tablets are in, D38), using a phone as a controller. Tablets with Bluetooth controllers are planned after v1.0 (D31).
 - Day/night cycle and weather (deferred, see §17).
 - More than one map; scrolling worlds.
 - Monetization (ads, purchases) and analytics.
@@ -522,7 +524,7 @@ Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Es
 
 ### 8.4 Rumble and lights
 
-- **IN-16** (Must) **On-screen controls on an iPad** (D38), and only there. They act like one more controller, so up to three friends can join with controllers.
+- **IN-16** (Must) **On-screen controls on tablets** (D38): iPad and Android, and only there. Chrome on large Android tablets asks for desktop sites, so the game recognizes a tablet by its touch screen and size, not by its name. They act like one more controller, so up to three friends can join with controllers.
   - **Left thumb:** a direction wheel, a circle cut into four quarters with an arrow in each. The pressed quarter lights up. Near the line between two quarters both light up and the frog goes diagonally; two fingers on two quarters do the same. Sliding changes direction without lifting the thumb.
   - **Right thumb:** four round buttons in the same places as on a controller, each showing its action: leap, tongue, croak, hide. Top right: pause.
   - On the title screen a touch anywhere starts the game.
@@ -548,7 +550,7 @@ Menus with the keyboard (D33): arrows, WASD or Tab to move, Enter to confirm, Es
   - **Chrome/Edge:** a controller button press counts once the game has read it, so sound starts on the first press. Apps installed from Chrome may play sound right away.
   - **Firefox:** controller presses don't count. Sound starts on the first click or key press.
   - **Safari:** a controller counts only at the moment it connects. Otherwise it takes a click or key press.
-  - **iPad:** a touch counts. The game asks Safari to treat it like a media app (`navigator.audioSession`), because Silent Mode would otherwise mute it.
+  - **Tablets:** a touch counts. On an iPad the game also asks Safari to treat it like a media app (`navigator.audioSession`), because Silent Mode would otherwise mute it.
   - While sound is still blocked, a small "sound off" icon is shown so a parent can click or press a key. Play never waits for sound.
 - **AU-07** (Should) Music fades down and sound effects stop while the game is paused or hidden.
 
@@ -602,7 +604,8 @@ Principles: pictures first, text only for parents, big targets. Every screen wor
 | Expected | Chrome, Edge, Firefox | Windows | Not before v1.0 (D22) | Should behave as on macOS. Reported issues get fixed after launch. |
 | Best effort | Chrome | ChromeOS, Linux | — | Chromebooks are common family laptops |
 | Expected | Safari | iPadOS | Owner | On-screen controls (IN-16). Best added to the Home Screen. |
-| Not supported in v1.0 | Phone, tablet, TV and in-app browsers (other tablets with Bluetooth controllers come after v1.0, D31) | | | |
+| Expected | Chrome (current) | Android tablets | Not before v1.0 | On-screen controls (IN-16). Installs from Chrome's menu or the install button. Samsung Internet and Firefox best effort. |
+| Not supported in v1.0 | Phone, TV and in-app browsers | | | |
 
 "Primary" blocks the release. "Secondary" means fully playable, with small gaps in features.
 
@@ -961,8 +964,8 @@ The stork's attachment points are `beak` and `eye`. Its ground hitbox is an elli
 | `ui-full` | 48×16 | "meadow is full": four frog heads |
 | `ui-press-any` | 48×32, 2 frames | controller with a pulsing button |
 | `ui-press-keys` | 48×32, 2 frames | arrow keys, pulsing in step with `ui-press-any` |
-| `ui-touch-wheel` | 66×66, 9 variants | direction wheel for the iPad: no quarter lit, one of four, or two neighbours |
-| `ui-touch-button` / `ui-touch-pause` | 32×32 (up, pressed) / 24×24 | round on-screen buttons for the iPad; the game adds the frog pictures |
+| `ui-touch-wheel` | 66×66, 9 variants | direction wheel for tablets: no quarter lit, one of four, or two neighbours |
+| `ui-touch-button` / `ui-touch-pause` | 32×32 (up, pressed) / 24×24 | round on-screen buttons for tablets; the game adds the frog pictures |
 | `ui-key` | 14×15, 9-slice (4 px corners, 5 px at the bottom) | blank keycap; the game writes the key's name on it |
 | `logo` | 96×40 | "Żaba"; the dot over the Ż is a little fly |
 

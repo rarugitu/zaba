@@ -1,4 +1,4 @@
-/** On-screen controls for the iPad (IN-16): the direction wheel, round buttons and pause. */
+/** On-screen controls for tablets (IN-16): the direction wheel, round buttons and pause. */
 import { Pix } from '../lib/pixel.ts';
 import { disc, inkEdge, stampC } from './ui-draw.ts';
 
